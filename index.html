@@ -1,0 +1,1299 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>ツイン2 設定推測計器</title>
+  <link rel="manifest" href="./manifest.json">
+  <meta name="theme-color" content="#0b101b">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230b101b'/%3E%3Ctext x='50%25' y='54%25' text-anchor='middle' dominant-baseline='middle' fill='%2338bdf8' font-family='monospace' font-weight='bold' font-size='28'%3ET2%3C/text%3E%3C/svg%3E">
+  <style>
+    :root {
+      --bg: #0b101b;
+      --surface: #131b2e;
+      --surface-2: #1b2640;
+      --border: #263556;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --sbb: #f472b6;
+      --bb: #fb7185;
+      --mb: #60a5fa;
+      --art: #34d399;
+      --warn: #fbbf24;
+      --danger: #f87171;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      margin: 0;
+      padding: env(safe-area-inset-top) 12px calc(24px + env(safe-area-inset-bottom));
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Yu Gothic UI", sans-serif;
+      font-size: 14px;
+      line-height: 1.45;
+    }
+
+    .app {
+      max-width: 480px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 2px 2px;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      color: #f8fafc;
+    }
+
+    .status-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .pill {
+      font-family: var(--mono);
+      font-size: 10px;
+      padding: 2px 7px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--muted);
+    }
+
+    .pill.ok {
+      color: var(--art);
+      border-color: rgba(52, 211, 153, 0.4);
+    }
+
+    .pill.offline {
+      color: var(--warn);
+      border-color: rgba(251, 191, 36, 0.45);
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 11px;
+    }
+
+    .card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 8px;
+    }
+
+    .card-title {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--muted);
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+    }
+
+    .btn-ghost {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 11px;
+      padding: 3px 8px;
+      border-radius: 6px;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+
+    .btn-ghost:active {
+      background: var(--surface-2);
+    }
+
+    /* 実機UI準拠 2行グリッド (上2列 / 下3列) */
+    .grid-top {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+
+    .grid-bottom {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+
+    .field {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 7px 7px 6px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .field label {
+      font-size: 10px;
+      font-weight: 700;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      white-space: nowrap;
+    }
+
+    .dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      display: inline-block;
+    }
+
+    .field input[type="number"],
+    .field input[type="text"],
+    .opt-input,
+    select {
+      width: 100%;
+      background: var(--bg);
+      color: #f8fafc;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 7px 6px;
+      font-family: var(--mono);
+      font-size: 17px;
+      font-weight: 700;
+      text-align: right;
+      outline: none;
+      -moz-appearance: textfield;
+    }
+
+    input[type="number"]::-webkit-outer-spin-button,
+    input[type="number"]::-webkit-inner-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+
+    .field input:focus,
+    .opt-input:focus,
+    select:focus {
+      border-color: var(--accent);
+    }
+
+    .step-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 4px;
+    }
+
+    .step-row.four {
+      grid-template-columns: repeat(4, 1fr);
+    }
+
+    .btn-step {
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid var(--border);
+      color: var(--text);
+      font-family: var(--mono);
+      font-size: 11px;
+      font-weight: 600;
+      padding: 5px 0;
+      border-radius: 5px;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+
+    .btn-step:active {
+      background: var(--accent);
+      color: #0b101b;
+    }
+
+    /* 結果サマリー */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 7px;
+      margin-bottom: 8px;
+    }
+
+    .kpi-grid.two {
+      grid-template-columns: 1fr 1fr;
+    }
+
+    .kpi {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 8px;
+    }
+
+    .kpi-label {
+      font-size: 10px;
+      color: var(--muted);
+      margin-bottom: 2px;
+    }
+
+    .kpi-val {
+      font-family: var(--mono);
+      font-size: 15px;
+      font-weight: 700;
+      color: #f8fafc;
+    }
+
+    .kpi-sub {
+      font-family: var(--mono);
+      font-size: 10px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    .val-good { color: var(--art); }
+    .val-mid  { color: var(--accent); }
+    .val-warn { color: var(--warn); }
+    .val-bad  { color: var(--danger); }
+
+    /* ARTバー */
+    .art-box {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 9px;
+      margin-bottom: 8px;
+    }
+
+    .art-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 6px;
+    }
+
+    .badge {
+      font-size: 10px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 4px;
+      background: rgba(148, 163, 184, 0.15);
+      color: var(--muted);
+    }
+
+    .badge.good { background: rgba(52, 211, 153, 0.18); color: var(--art); }
+    .badge.mid  { background: rgba(56, 189, 248, 0.18); color: var(--accent); }
+    .badge.warn { background: rgba(251, 191, 36, 0.18); color: var(--warn); }
+    .badge.bad  { background: rgba(248, 113, 113, 0.18); color: var(--danger); }
+
+    .art-metrics {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      font-family: var(--mono);
+    }
+
+    .art-metrics div span {
+      display: block;
+      font-family: sans-serif;
+      font-size: 10px;
+      color: var(--muted);
+    }
+
+    .art-metrics div strong {
+      font-size: 14px;
+    }
+
+    /* ベイズ確率バー */
+    .summary-banner {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+
+    .prob-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .prob-row {
+      display: grid;
+      grid-template-columns: 34px 1fr 50px;
+      align-items: center;
+      gap: 8px;
+      font-family: var(--mono);
+    }
+
+    .prob-row.excluded {
+      opacity: 0.3;
+    }
+
+    .set-tag {
+      font-size: 12px;
+      font-weight: 700;
+      text-align: center;
+      padding: 2px 0;
+      border-radius: 4px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+    }
+
+    .set-tag.hi {
+      color: var(--sbb);
+      border-color: rgba(244, 114, 182, 0.45);
+    }
+
+    .bar-track {
+      height: 16px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      overflow: hidden;
+    }
+
+    .bar-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #0284c7, #38bdf8);
+      transition: width 0.2s ease;
+    }
+
+    .bar-fill.hi {
+      background: linear-gradient(90deg, #db2777, #f472b6);
+    }
+
+    .bar-fill.top {
+      background: linear-gradient(90deg, #10b981, #34d399);
+    }
+
+    .prob-pct {
+      font-size: 12px;
+      font-weight: 700;
+      text-align: right;
+    }
+
+    .mode-note {
+      margin-top: 8px;
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    /* 折りたたみオプション */
+    details {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 11px;
+    }
+
+    summary {
+      cursor: pointer;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--text);
+      list-style: none;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    summary::-webkit-details-marker {
+      display: none;
+    }
+
+    summary::after {
+      content: "＋";
+      font-family: var(--mono);
+      color: var(--accent);
+    }
+
+    details[open] summary::after {
+      content: "－";
+    }
+
+    .opt-body {
+      margin-top: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      border-top: 1px solid var(--border);
+      padding-top: 10px;
+    }
+
+    .opt-group label.opt-label {
+      display: block;
+      font-size: 11px;
+      color: var(--muted);
+      margin-bottom: 4px;
+      font-weight: 600;
+    }
+
+    .seg {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 5px;
+    }
+
+    .seg button {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: 600;
+      padding: 7px 4px;
+      border-radius: 6px;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+
+    .seg button.active {
+      background: rgba(56, 189, 248, 0.16);
+      border-color: var(--accent);
+      color: #f8fafc;
+    }
+
+    .opt-row-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .opt-row-3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+    }
+
+    .opt-input, select {
+      font-size: 14px;
+      padding: 6px 8px;
+      text-align: left;
+    }
+
+    .opt-input.num {
+      text-align: right;
+    }
+
+    /* 比較メモ */
+    .memo-form {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 6px;
+      margin-bottom: 8px;
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      color: #0b101b;
+      border: none;
+      border-radius: 6px;
+      padding: 0 12px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+
+    .btn-primary:active {
+      opacity: 0.85;
+    }
+
+    .memo-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .memo-item {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 8px;
+      display: grid;
+      grid-template-columns: 1fr auto;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .memo-main {
+      cursor: pointer;
+    }
+
+    .memo-name {
+      font-size: 12px;
+      font-weight: 700;
+      color: #f8fafc;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .memo-stats {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    .btn-del {
+      background: transparent;
+      border: 1px solid rgba(248, 113, 113, 0.35);
+      color: var(--danger);
+      font-size: 11px;
+      padding: 4px 7px;
+      border-radius: 5px;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+
+    .empty-msg {
+      font-size: 11px;
+      color: var(--muted);
+      text-align: center;
+      padding: 8px 0;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <h1>ツインエンジェル2 設定推測計器</h1>
+      <div class="status-row">
+        <span id="netStatus" class="pill">ONLINE</span>
+      </div>
+    </header>
+
+    <!-- 実機UI準拠 入力カード -->
+    <section class="card">
+      <div class="card-head">
+        <span class="card-title">筐体データ入力</span>
+        <button type="button" class="btn-ghost" id="btnReset">クリア</button>
+      </div>
+
+      <div class="grid-top">
+        <div class="field">
+          <label for="inTotalG">総ゲーム数(ボナ込) <span class="dot" style="background:var(--accent)"></span></label>
+          <input id="inTotalG" type="number" inputmode="numeric" min="0" placeholder="0">
+          <div class="step-row four">
+            <button type="button" class="btn-step" data-target="inTotalG" data-delta="-100">-100</button>
+            <button type="button" class="btn-step" data-target="inTotalG" data-delta="-10">-10</button>
+            <button type="button" class="btn-step" data-target="inTotalG" data-delta="10">+10</button>
+            <button type="button" class="btn-step" data-target="inTotalG" data-delta="100">+100</button>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="inArt">AT 突入回数 <span class="dot" style="background:var(--art)"></span></label>
+          <input id="inArt" type="number" inputmode="numeric" min="0" placeholder="0">
+          <div class="step-row four">
+            <button type="button" class="btn-step" data-target="inArt" data-delta="-5">-5</button>
+            <button type="button" class="btn-step" data-target="inArt" data-delta="-1">-1</button>
+            <button type="button" class="btn-step" data-target="inArt" data-delta="1">+1</button>
+            <button type="button" class="btn-step" data-target="inArt" data-delta="5">+5</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid-bottom">
+        <div class="field">
+          <label for="inSbb">SBB <span class="dot" style="background:var(--sbb)"></span></label>
+          <input id="inSbb" type="number" inputmode="numeric" min="0" placeholder="0">
+          <div class="step-row">
+            <button type="button" class="btn-step" data-target="inSbb" data-delta="-1">-1</button>
+            <button type="button" class="btn-step" data-target="inSbb" data-delta="1">+1</button>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="inBb">BB <span class="dot" style="background:var(--bb)"></span></label>
+          <input id="inBb" type="number" inputmode="numeric" min="0" placeholder="0">
+          <div class="step-row">
+            <button type="button" class="btn-step" data-target="inBb" data-delta="-1">-1</button>
+            <button type="button" class="btn-step" data-target="inBb" data-delta="1">+1</button>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="inMb">MB <span class="dot" style="background:var(--mb)"></span></label>
+          <input id="inMb" type="number" inputmode="numeric" min="0" placeholder="0">
+          <div class="step-row">
+            <button type="button" class="btn-step" data-target="inMb" data-delta="-1">-1</button>
+            <button type="button" class="btn-step" data-target="inMb" data-delta="1">+1</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 推定ゲーム数・確率・ARTカード -->
+    <section class="card">
+      <div class="card-head">
+        <span class="card-title">推定有効G・ボーナス確率・ART指標</span>
+        <span id="activeModeTag" class="pill">公式想定基準</span>
+      </div>
+
+      <div class="kpi-grid two">
+        <div class="kpi">
+          <div class="kpi-label">推定有効G (除ボナ)</div>
+          <div id="outEffG" class="kpi-val">0 G</div>
+          <div id="outBonusG" class="kpi-sub">消化控除: 0 G</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">推定合算 (総ボナ)</div>
+          <div id="outTotalProb" class="kpi-val">1 / ---</div>
+          <div id="outTotalCount" class="kpi-sub">計 0 回</div>
+        </div>
+      </div>
+
+      <div class="kpi-grid two">
+        <div class="kpi">
+          <div class="kpi-label">推定BIG合算 (SBB+BB)</div>
+          <div id="outBigProb" class="kpi-val">1 / ---</div>
+          <div id="outBigCount" class="kpi-sub">0 回 (SBB 0 / BB 0)</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">推定MB確率</div>
+          <div id="outMbProb" class="kpi-val">1 / ---</div>
+          <div id="outMbCount" class="kpi-sub">0 回</div>
+        </div>
+      </div>
+
+      <div class="art-box">
+        <div class="art-top">
+          <span class="card-title">ART稼働推計 (32.3G/セット換算)</span>
+          <span id="artBadge" class="badge">AT未入力</span>
+        </div>
+        <div class="art-metrics">
+          <div>
+            <span>突入密度</span>
+            <strong id="outArtDens">---</strong>
+          </div>
+          <div>
+            <span>ボナ比</span>
+            <strong id="outArtRatio">---</strong>
+          </div>
+          <div>
+            <span>推定占有率</span>
+            <strong id="outArtOcc">---</strong>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 設定事後確率カード -->
+    <section class="card">
+      <div class="card-head">
+        <span class="card-title">設定近似・ベイズ事後確率</span>
+        <span id="cherryTag" class="pill" style="display:none;">チェリー統合ON</span>
+      </div>
+
+      <div class="summary-banner">
+        <div class="kpi">
+          <div class="kpi-label">設定4〜6期待度</div>
+          <div id="outHighPct" class="kpi-val">---</div>
+          <div id="outTopSet" class="kpi-sub">最有力: ---</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">設定近似値</div>
+          <div id="outExpSet" class="kpi-val">---</div>
+          <div class="kpi-sub">期待値 E[S]</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">期待機械割</div>
+          <div id="outExpPayout" class="kpi-val">---</div>
+          <div id="outExpFull" class="kpi-sub">完全: ---</div>
+        </div>
+      </div>
+
+      <div id="probList" class="prob-list"></div>
+      <div id="modeNote" class="mode-note"></div>
+    </section>
+
+    <!-- 詳細オプション (折りたたみ) -->
+    <details id="optDetails">
+      <summary>詳細オプション（評価モード・トロフィー・チェリー・係数）</summary>
+      <div class="opt-body">
+        <div class="opt-group">
+          <label class="opt-label">無抽選区間（半完走ART等）の評価モード</label>
+          <div class="seg" id="modeSeg">
+            <button type="button" data-mode="official" class="active">公式想定基準</button>
+            <button type="button" data-mode="dynamic">動的AT補正</button>
+            <button type="button" data-mode="nominal">公称(無補正)</button>
+          </div>
+        </div>
+
+        <div class="opt-group">
+          <label class="opt-label" for="selTrophy">確定トロフィー（設定除外フィルタ）</label>
+          <select id="selTrophy">
+            <option value="1">なし（設定1〜6）</option>
+            <option value="2">銅トロフィー（設定2以上）</option>
+            <option value="3">銀トロフィー（設定3以上）</option>
+            <option value="4">金トロフィー（設定4以上）</option>
+            <option value="5">キリントロフィー（設定5以上）</option>
+            <option value="6">虹トロフィー（設定6確定）</option>
+          </select>
+        </div>
+
+        <div class="opt-group">
+          <label class="opt-label">着席後チェリー統合（10万Gモデル: 設1 1/89.0 〜 設6 1/70.0）</label>
+          <div class="opt-row-2">
+            <div>
+              <input id="inCherry" class="opt-input num" type="number" inputmode="numeric" min="0" placeholder="チェリー回数">
+            </div>
+            <div>
+              <input id="inCherryG" class="opt-input num" type="number" inputmode="numeric" min="0" placeholder="対象G(空欄=有効G)">
+            </div>
+          </div>
+          <div id="cherryProbInfo" class="mode-note">チェリー回数未入力（ボーナスのみで計算）</div>
+        </div>
+
+        <div class="opt-group">
+          <div class="card-head" style="margin-bottom:4px;">
+            <label class="opt-label" style="margin:0;">逆算係数・通常時察知ロス設定</label>
+            <button type="button" class="btn-ghost" id="btnResetCoef">係数初期化</button>
+          </div>
+          <div class="opt-row-3" style="margin-bottom:6px;">
+            <div>
+              <label class="opt-label" for="cSbb">SBB(G)</label>
+              <input id="cSbb" class="opt-input num" type="number" step="0.5" value="36.0">
+            </div>
+            <div>
+              <label class="opt-label" for="cBb">BB(G)</label>
+              <input id="cBb" class="opt-input num" type="number" step="0.5" value="29.5">
+            </div>
+            <div>
+              <label class="opt-label" for="cMb">MB(G)</label>
+              <input id="cMb" class="opt-input num" type="number" step="0.5" value="7.5">
+            </div>
+          </div>
+          <div class="opt-row-2">
+            <div>
+              <label class="opt-label" for="cArt">AT平均(G/回)</label>
+              <input id="cArt" class="opt-input num" type="number" step="0.1" value="32.3">
+            </div>
+            <div>
+              <label class="opt-label" for="cNormLoss">通常時ロス L_norm(G)</label>
+              <input id="cNormLoss" class="opt-input num" type="number" step="0.5" value="5.0">
+            </div>
+          </div>
+        </div>
+      </div>
+    </details>
+
+    <!-- ホール巡回・複数台比較メモ -->
+    <section class="card">
+      <div class="card-head">
+        <span class="card-title">ホール巡回・比較メモ</span>
+        <button type="button" class="btn-ghost" id="btnClearMemos">全削除</button>
+      </div>
+      <div class="memo-form">
+        <input id="inMemoName" class="opt-input" type="text" placeholder="例: 215番台 / 夕方角台" maxlength="28">
+        <button type="button" class="btn-primary" id="btnSaveMemo">保存</button>
+      </div>
+      <div id="memoList" class="memo-list"></div>
+    </section>
+  </div>
+
+  <script>
+    (() => {
+      // 公称スペック + メーカー公式の無抽選区間込み想定合算 + 10万G実測チェリーモデル
+      const SPECS = [
+        { s: 1, nomBig: 273.1, nomMb: 448.9, nomTot: 169.8, obsTot: 178.1, cherry: 89.0, pay: 97.9,  full: 99.4  },
+        { s: 2, nomBig: 267.5, nomMb: 436.9, nomTot: 165.9, obsTot: 174.4, cherry: 84.5, pay: 99.0,  full: 100.5 },
+        { s: 3, nomBig: 262.1, nomMb: 425.6, nomTot: 162.2, obsTot: 170.9, cherry: 80.4, pay: 101.3, full: 102.8 },
+        { s: 4, nomBig: 253.0, nomMb: 344.9, nomTot: 146.0, obsTot: 155.2, cherry: 76.7, pay: 105.0, full: 106.6 },
+        { s: 5, nomBig: 248.2, nomMb: 337.8, nomTot: 143.1, obsTot: 152.7, cherry: 73.3, pay: 107.0, full: 108.7 },
+        { s: 6, nomBig: 243.6, nomMb: 331.0, nomTot: 140.3, obsTot: 150.1, cherry: 70.0, pay: 109.0, full: 110.8 }
+      ].map((d) => {
+        const k = d.obsTot / d.nomTot;
+        return { ...d, obsBig: d.nomBig * k, obsMb: d.nomMb * k };
+      });
+
+      const STORAGE_KEY = 'twin2_estimator_memos_v2';
+      let evalMode = 'official'; // 'official' | 'dynamic' | 'nominal'
+
+      const $ = (id) => document.getElementById(id);
+
+      const els = {
+        inTotalG: $('inTotalG'),
+        inArt: $('inArt'),
+        inSbb: $('inSbb'),
+        inBb: $('inBb'),
+        inMb: $('inMb'),
+        selTrophy: $('selTrophy'),
+        inCherry: $('inCherry'),
+        inCherryG: $('inCherryG'),
+        cSbb: $('cSbb'),
+        cBb: $('cBb'),
+        cMb: $('cMb'),
+        cArt: $('cArt'),
+        cNormLoss: $('cNormLoss'),
+        outEffG: $('outEffG'),
+        outBonusG: $('outBonusG'),
+        outTotalProb: $('outTotalProb'),
+        outTotalCount: $('outTotalCount'),
+        outBigProb: $('outBigProb'),
+        outBigCount: $('outBigCount'),
+        outMbProb: $('outMbProb'),
+        outMbCount: $('outMbCount'),
+        outArtDens: $('outArtDens'),
+        outArtRatio: $('outArtRatio'),
+        outArtOcc: $('outArtOcc'),
+        artBadge: $('artBadge'),
+        outHighPct: $('outHighPct'),
+        outTopSet: $('outTopSet'),
+        outExpSet: $('outExpSet'),
+        outExpPayout: $('outExpPayout'),
+        outExpFull: $('outExpFull'),
+        probList: $('probList'),
+        modeNote: $('modeNote'),
+        activeModeTag: $('activeModeTag'),
+        cherryTag: $('cherryTag'),
+        cherryProbInfo: $('cherryProbInfo'),
+        inMemoName: $('inMemoName'),
+        memoList: $('memoList'),
+        netStatus: $('netStatus')
+      };
+
+      const numInt = (el) => Math.max(0, parseInt(el.value, 10) || 0);
+      const numFloat = (el, def) => {
+        const v = parseFloat(el.value);
+        return Number.isFinite(v) && v >= 0 ? v : def;
+      };
+
+      const fmtProb = (g, c) => (g > 0 && c > 0 ? `1 / ${(g / c).toFixed(1)}` : '1 / ---');
+
+      const escapeHtml = (str) => String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+
+      function safeReadMemos() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          const parsed = raw ? JSON.parse(raw) : [];
+          return Array.isArray(parsed) ? parsed : [];
+        } catch {
+          return [];
+        }
+      }
+
+      function safeWriteMemos(list) {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+          return true;
+        } catch {
+          return false;
+        }
+      }
+
+      function getCurrentState() {
+        return {
+          totalG: numInt(els.inTotalG),
+          art: numInt(els.inArt),
+          sbb: numInt(els.inSbb),
+          bb: numInt(els.inBb),
+          mb: numInt(els.inMb),
+          trophy: parseInt(els.selTrophy.value, 10) || 1,
+          cherry: numInt(els.inCherry),
+          cherryG: numInt(els.inCherryG),
+          mode: evalMode
+        };
+      }
+
+      function compute(st) {
+        const coefSbb = numFloat(els.cSbb, 36.0);
+        const coefBb = numFloat(els.cBb, 29.5);
+        const coefMb = numFloat(els.cMb, 7.5);
+        const coefArt = numFloat(els.cArt, 32.3);
+        const normLoss = numFloat(els.cNormLoss, 5.0);
+
+        const bigCnt = st.sbb + st.bb;
+        const totCnt = bigCnt + st.mb;
+        const bonusG = Math.round(st.sbb * coefSbb + st.bb * coefBb + st.mb * coefMb);
+        const effG = Math.max(0, st.totalG - bonusG);
+
+        // ART推計
+        const hasArt = st.art > 0 && effG > 0;
+        const artDens = hasArt ? effG / st.art : null;
+        const artRatio = st.art > 0 && totCnt > 0 ? st.art / totCnt : null;
+        const artOcc = hasArt ? (st.art * coefArt) / effG : null;
+
+        // 動的デッドタイム補正計算
+        let drawG = effG;
+        let deadG = 0;
+        let usedDynamic = false;
+        if (st.mode === 'dynamic' && effG > 0 && totCnt > 0) {
+          const rArt = hasArt ? Math.min(0.85, Math.max(0, artOcc)) : 0.28;
+          const avgTau = normLoss + rArt * (18.0 - normLoss);
+          deadG = Math.round(totCnt * avgTau);
+          drawG = Math.max(1, effG - deadG);
+          usedDynamic = true;
+        }
+
+        // ベイズ計算対象ゲーム数と参照テーブル
+        const evalG = st.mode === 'dynamic' ? drawG : effG;
+        const useObsTable = st.mode === 'official';
+
+        // チェリー統合
+        const chTargetG = st.cherryG > 0 ? st.cherryG : effG;
+        const useCherry = st.cherry > 0 && chTargetG > 0;
+
+        // ポアソン対数尤度による設定1〜6事後確率
+        const activeSpecs = SPECS.filter((d) => d.s >= st.trophy);
+        const logLs = new Map();
+        let maxLog = -Infinity;
+
+        if (evalG > 0) {
+          for (const d of activeSpecs) {
+            const dBig = useObsTable ? d.obsBig : d.nomBig;
+            const dMb = useObsTable ? d.obsMb : d.nomMb;
+            const lamBig = evalG / dBig;
+            const lamMb = evalG / dMb;
+
+            let ll = (bigCnt > 0 ? bigCnt * Math.log(lamBig) : 0) - lamBig
+                   + (st.mb > 0 ? st.mb * Math.log(lamMb) : 0) - lamMb;
+
+            if (useCherry) {
+              const lamCh = chTargetG / d.cherry;
+              ll += st.cherry * Math.log(lamCh) - lamCh;
+            }
+            logLs.set(d.s, ll);
+            if (ll > maxLog) maxLog = ll;
+          }
+        }
+
+        const probs = new Map();
+        if (evalG > 0 && activeSpecs.length > 0) {
+          let sumW = 0;
+          const weights = new Map();
+          for (const d of activeSpecs) {
+            const w = Math.exp(logLs.get(d.s) - maxLog);
+            weights.set(d.s, w);
+            sumW += w;
+          }
+          for (const d of SPECS) {
+            probs.set(d.s, weights.has(d.s) ? (weights.get(d.s) / sumW) * 100 : 0);
+          }
+        } else {
+          const uniform = 100 / activeSpecs.length;
+          for (const d of SPECS) {
+            probs.set(d.s, d.s >= st.trophy ? uniform : 0);
+          }
+        }
+
+        let highPct = 0, expSet = 0, expPay = 0, expFull = 0;
+        let topSet = activeSpecs[0]?.s ?? 1;
+        let topPct = -1;
+        for (const d of SPECS) {
+          const p = probs.get(d.s) || 0;
+          if (d.s >= 4) highPct += p;
+          expSet += d.s * (p / 100);
+          expPay += d.pay * (p / 100);
+          expFull += d.full * (p / 100);
+          if (p > topPct) {
+            topPct = p;
+            topSet = d.s;
+          }
+        }
+
+        return {
+          bigCnt, totCnt, bonusG, effG, drawG, deadG, usedDynamic,
+          hasArt, artDens, artRatio, artOcc,
+          useCherry, chTargetG, probs, highPct, expSet, expPay, expFull, topSet
+        };
+      }
+
+      function render() {
+        const st = getCurrentState();
+        const r = compute(st);
+
+        // モードタグ
+        const modeLabels = {
+          official: '公式想定基準',
+          dynamic: '動的AT補正',
+          nominal: '公称(無補正)'
+        };
+        els.activeModeTag.textContent = modeLabels[st.mode];
+
+        // 有効G・消化G
+        els.outEffG.textContent = `${r.effG.toLocaleString()} G`;
+        els.outBonusG.textContent = r.usedDynamic
+          ? `消化-${r.bonusG}G / 無抽選-${r.deadG}G → 抽選${r.drawG.toLocaleString()}G`
+          : `消化控除: -${r.bonusG.toLocaleString()} G`;
+
+        // 確率表示 (色分けは公式想定基準の設定4目安を使用)
+        const dispG = st.mode === 'dynamic' && r.usedDynamic ? r.drawG : r.effG;
+        const refTot4 = st.mode === 'official' ? 155.2 : 146.0;
+        const refMb4 = st.mode === 'official' ? 366.6 : 344.9;
+        const refMb3 = st.mode === 'official' ? 448.4 : 425.6;
+
+        els.outTotalProb.textContent = fmtProb(dispG, r.totCnt);
+        els.outTotalProb.className = 'kpi-val ' + (
+          dispG > 0 && r.totCnt > 0
+            ? (dispG / r.totCnt <= refTot4 ? 'val-good' : dispG / r.totCnt <= refTot4 + 15 ? 'val-mid' : 'val-bad')
+            : ''
+        );
+        els.outTotalCount.textContent = `計 ${r.totCnt} 回` + (st.mode === 'dynamic' && r.usedDynamic ? ' (実質抽選G基準)' : '');
+
+        els.outBigProb.textContent = fmtProb(dispG, r.bigCnt);
+        els.outBigCount.textContent = `${r.bigCnt} 回 (SBB ${st.sbb} / BB ${st.bb})`;
+
+        els.outMbProb.textContent = fmtProb(dispG, st.mb);
+        els.outMbProb.className = 'kpi-val ' + (
+          dispG > 0 && st.mb > 0
+            ? (dispG / st.mb <= refMb4 ? 'val-good' : dispG / st.mb <= refMb3 ? 'val-warn' : 'val-bad')
+            : ''
+        );
+        els.outMbCount.textContent = `${st.mb} 回`;
+
+        // ART表示
+        if (r.hasArt) {
+          const occPct = r.artOcc * 100;
+          els.outArtDens.textContent = `1/${r.artDens.toFixed(1)}`;
+          els.outArtRatio.textContent = r.artRatio !== null ? `${r.artRatio.toFixed(2)}回` : '---';
+          els.outArtOcc.textContent = `${occPct.toFixed(1)}%`;
+
+          if (occPct >= 30.0) {
+            els.artBadge.textContent = '高設定域 (≥30%)';
+            els.artBadge.className = 'badge good';
+          } else if (occPct >= 25.0) {
+            els.artBadge.textContent = '標準域 (25-30%)';
+            els.artBadge.className = 'badge mid';
+          } else if (occPct >= 20.0) {
+            els.artBadge.textContent = '低設定寄り (20-25%)';
+            els.artBadge.className = 'badge warn';
+          } else {
+            els.artBadge.textContent = '警戒域 (<20%)';
+            els.artBadge.className = 'badge bad';
+          }
+        } else {
+          els.outArtDens.textContent = '---';
+          els.outArtRatio.textContent = '---';
+          els.outArtOcc.textContent = '---';
+          els.artBadge.textContent = 'AT未入力';
+          els.artBadge.className = 'badge';
+        }
+
+        // チェリー表示
+        if (r.useCherry) {
+          els.cherryTag.style.display = 'inline-block';
+          els.cherryTag.className = 'pill ok';
+          const chDen = r.chTargetG / st.cherry;
+          els.cherryProbInfo.textContent = `適用中: 1/${chDen.toFixed(2)} (${st.cherry}回 / ${r.chTargetG.toLocaleString()}G)`;
+        } else {
+          els.cherryTag.style.display = 'none';
+          els.cherryProbInfo.textContent = 'チェリー回数未入力（ボーナスのみで計算）';
+        }
+
+        // サマリーバナー
+        if (r.effG > 0) {
+          els.outHighPct.textContent = `${r.highPct.toFixed(1)}%`;
+          els.outHighPct.className = 'kpi-val ' + (r.highPct >= 60 ? 'val-good' : r.highPct >= 45 ? 'val-mid' : 'val-bad');
+          els.outTopSet.textContent = `最有力: 設定${r.topSet}`;
+          els.outExpSet.textContent = r.expSet.toFixed(2);
+          els.outExpPayout.textContent = `${r.expPay.toFixed(1)}%`;
+          els.outExpFull.textContent = `完全: ${r.expFull.toFixed(1)}%`;
+        } else {
+          els.outHighPct.textContent = '---';
+          els.outHighPct.className = 'kpi-val';
+          els.outTopSet.textContent = '最有力: ---';
+          els.outExpSet.textContent = '---';
+          els.outExpPayout.textContent = '---';
+          els.outExpFull.textContent = '完全: ---';
+        }
+
+        // 確率バー描画
+        els.probList.innerHTML = SPECS.map((d) => {
+          const p = r.probs.get(d.s) || 0;
+          const excluded = d.s < st.trophy;
+          const isTop = !excluded && r.effG > 0 && d.s === r.topSet;
+          const fillCls = isTop ? 'top' : (d.s >= 4 ? 'hi' : '');
+          return `
+            <div class="prob-row ${excluded ? 'excluded' : ''}">
+              <span class="set-tag ${d.s >= 4 ? 'hi' : ''}">設${d.s}</span>
+              <div class="bar-track"><div class="bar-fill ${fillCls}" style="width:${p.toFixed(1)}%"></div></div>
+              <span class="prob-pct">${excluded ? '除外' : p.toFixed(1) + '%'}</span>
+            </div>
+          `;
+        }).join('');
+
+        // モード補足
+        if (st.mode === 'official') {
+          els.modeNote.textContent = '基準: メーカー公式の無抽選区間込み想定テーブル（設1 1/178.1 〜 設6 1/150.1）で算出。';
+        } else if (st.mode === 'dynamic') {
+          els.modeNote.textContent = r.hasArt
+            ? `基準: 実測AT占有率(${(r.artOcc * 100).toFixed(1)}%)と通常ロス(${els.cNormLoss.value}G)から無抽選区間を直接控除し公称値と比較。`
+            : '基準: AT回数未入力のため標準占有率(28%)を仮定して無抽選区間を控除し公称値と比較。';
+        } else {
+          els.modeNote.textContent = '基準: 公称確率テーブル（設1 1/169.8 〜 設6 1/140.3）と無補正比較。';
+        }
+      }
+
+      function renderMemos() {
+        const list = safeReadMemos();
+        if (list.length === 0) {
+          els.memoList.innerHTML = '<div class="empty-msg">保存された比較メモはありません</div>';
+          return;
+        }
+        els.memoList.innerHTML = list.map((m, idx) => `
+          <div class="memo-item">
+            <div class="memo-main" data-load="${idx}">
+              <div class="memo-name">
+                <span>${escapeHtml(m.name)}</span>
+                <span class="badge ${m.highPct >= 60 ? 'good' : m.highPct >= 45 ? 'mid' : 'bad'}">設4-6: ${m.highPct.toFixed(0)}%</span>
+              </div>
+              <div class="memo-stats">
+                有効${m.effG}G | 合算${m.totProb} | MB${m.mbProb} | AT${m.artOcc}
+              </div>
+            </div>
+            <button type="button" class="btn-del" data-del="${idx}">削除</button>
+          </div>
+        `).join('');
+      }
+
+      // イベント登録
+      ['inTotalG', 'inArt', 'inSbb', 'inBb', 'inMb', 'inCherry', 'inCherryG', 'cSbb', 'cBb', 'cMb', 'cArt', 'cNormLoss']
+        .forEach((id) => $(id).addEventListener('input', render));
+
+      els.selTrophy.addEventListener('change', render);
+
+      document.querySelectorAll('.btn-step').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const target = $(btn.dataset.target);
+          const delta = parseInt(btn.dataset.delta, 10) || 0;
+          const next = Math.max(0, (parseInt(target.value, 10) || 0) + delta);
+          target.value = next === 0 ? '' : String(next);
+          render();
+        });
+      });
+
+      $('modeSeg').querySelectorAll('button').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          evalMode = btn.dataset.mode;
+          $('modeSeg').querySelectorAll('button').forEach((b) => b.classList.toggle('active', b === btn));
+          render();
+        });
+      });
+
+      $('btnReset').addEventListener('click', () => {
+        ['inTotalG', 'inArt', 'inSbb', 'inBb', 'inMb', 'inCherry', 'inCherryG'].forEach((id) => { $(id).value = ''; });
+        els.selTrophy.value = '1';
+        render();
+      });
+
+      $('btnResetCoef').addEventListener('click', () => {
+        els.cSbb.value = '36.0';
+        els.cBb.value = '29.5';
+        els.cMb.value = '7.5';
+        els.cArt.value = '32.3';
+        els.cNormLoss.value = '5.0';
+        render();
+      });
+
+      $('btnSaveMemo').addEventListener('click', () => {
+        const st = getCurrentState();
+        const r = compute(st);
+        if (r.effG <= 0) return;
+
+        const now = new Date();
+        const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+        const name = els.inMemoName.value.trim() || `台メモ ${hhmm}`;
+        const list = safeReadMemos();
+        list.unshift({
+          name,
+          state: st,
+          effG: r.effG,
+          totProb: fmtProb(r.effG, r.totCnt).replace('1 / ', '1/'),
+          mbProb: fmtProb(r.effG, st.mb).replace('1 / ', '1/'),
+          artOcc: r.hasArt ? `${(r.artOcc * 100).toFixed(1)}%` : '---',
+          highPct: r.highPct
+        });
+        if (list.length > 20) list.pop();
+        safeWriteMemos(list);
+        els.inMemoName.value = '';
+        renderMemos();
+      });
+
+      els.memoList.addEventListener('click', (e) => {
+        const delBtn = e.target.closest('[data-del]');
+        if (delBtn) {
+          const idx = parseInt(delBtn.dataset.del, 10);
+          const list = safeReadMemos();
+          list.splice(idx, 1);
+          safeWriteMemos(list);
+          renderMemos();
+          return;
+        }
+        const loadArea = e.target.closest('[data-load]');
+        if (loadArea) {
+          const idx = parseInt(loadArea.dataset.load, 10);
+          const item = safeReadMemos()[idx];
+          if (!item || !item.state) return;
+          const s = item.state;
+          els.inTotalG.value = s.totalG || '';
+          els.inArt.value = s.art || '';
+          els.inSbb.value = s.sbb || '';
+          els.inBb.value = s.bb || '';
+          els.inMb.value = s.mb || '';
+          els.selTrophy.value = String(s.trophy || 1);
+          els.inCherry.value = s.cherry || '';
+          els.inCherryG.value = s.cherryG || '';
+          evalMode = s.mode || 'official';
+          $('modeSeg').querySelectorAll('button').forEach((b) => b.classList.toggle('active', b.dataset.mode === evalMode));
+          render();
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+      });
+
+      $('btnClearMemos').addEventListener('click', () => {
+        safeWriteMemos([]);
+        renderMemos();
+      });
+
+      // ネットワーク状態表示
+      function updateNetStatus() {
+        if (navigator.onLine) {
+          els.netStatus.textContent = 'ONLINE';
+          els.netStatus.className = 'pill ok';
+        } else {
+          els.netStatus.textContent = 'OFFLINE';
+          els.netStatus.className = 'pill offline';
+        }
+      }
+      window.addEventListener('online', updateNetStatus);
+      window.addEventListener('offline', updateNetStatus);
+      updateNetStatus();
+
+      render();
+      renderMemos();
+    })();
+  </script>
+
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch((err) => {
+          console.error('SW registration failed:', err);
+        });
+      });
+    }
+  </script>
+</body>
+</html>

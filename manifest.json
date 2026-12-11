@@ -1,0 +1,11 @@
+{
+  "id": "./",
+  "name": "ツインエンジェル2 設定推測計器",
+  "short_name": "ツイン2計器",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0b101b",
+  "theme_color": "#0b101b"
+}
