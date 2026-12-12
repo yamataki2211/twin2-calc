@@ -1,4 +1,4 @@
-const CACHE_NAME = 'twin2-calc-v1';
+const CACHE_NAME = 'twin2-calc-v2';
 const PRECACHE_URLS = [
   './',
   './index.html',
@@ -8,7 +8,15 @@ const PRECACHE_URLS = [
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME)
-      .then((cache) => cache.addAll(PRECACHE_URLS))
+      .then((cache) => Promise.all(
+        PRECACHE_URLS.map((url) =>
+          fetch(new Request(url, { cache: 'no-cache' }))
+            .then((res) => {
+              if (!res.ok) throw new Error(`Precache failed: ${url}`);
+              return cache.put(url, res);
+            })
+        )
+      ))
       .then(() => self.skipWaiting())
   );
 });
@@ -34,7 +42,7 @@ self.addEventListener('fetch', (event) => {
 
   event.respondWith(
     caches.match(request, { ignoreSearch: true }).then((cachedResponse) => {
-      const networkFetch = fetch(request)
+      const networkFetch = fetch(new Request(request, { cache: 'no-cache' }))
         .then((networkResponse) => {
           if (
             networkResponse &&
