@@ -574,6 +574,7 @@
     <header>
       <h1>ツインエンジェル2 設定推測計器</h1>
       <div class="status-row">
+        <span class="pill">v2</span>
         <span id="netStatus" class="pill">ONLINE</span>
       </div>
     </header>
@@ -749,7 +750,7 @@
         </div>
 
         <div class="opt-group">
-          <label class="opt-label">着席後チェリー統合（10万Gモデル: 設1 1/89.0 〜 設6 1/70.0）</label>
+          <label class="opt-label">着席後チェリー統合（公式設1 1/83.6 〜 6確9台 1/68.7）</label>
           <div class="opt-row-2">
             <div>
               <input id="inCherry" class="opt-input num" type="number" inputmode="numeric" min="0" placeholder="チェリー回数">
@@ -769,15 +770,15 @@
           <div class="opt-row-3" style="margin-bottom:6px;">
             <div>
               <label class="opt-label" for="cSbb">SBB(G)</label>
-              <input id="cSbb" class="opt-input num" type="number" step="0.5" value="36.0">
+              <input id="cSbb" class="opt-input num" type="number" step="0.5" value="21.0">
             </div>
             <div>
               <label class="opt-label" for="cBb">BB(G)</label>
-              <input id="cBb" class="opt-input num" type="number" step="0.5" value="29.5">
+              <input id="cBb" class="opt-input num" type="number" step="0.5" value="31.0">
             </div>
             <div>
               <label class="opt-label" for="cMb">MB(G)</label>
-              <input id="cMb" class="opt-input num" type="number" step="0.5" value="7.5">
+              <input id="cMb" class="opt-input num" type="number" step="0.5" value="7.0">
             </div>
           </div>
           <div class="opt-row-2">
@@ -810,14 +811,14 @@
 
   <script>
     (() => {
-      // 公称スペック + メーカー公式の無抽選区間込み想定合算 + 10万G実測チェリーモデル
+      // 公称スペック + メーカー公式の無抽選区間込み想定合算 + 公式設1(1/83.6)〜6確9台(1/68.7)線形補間チェリー
       const SPECS = [
-        { s: 1, nomBig: 273.1, nomMb: 448.9, nomTot: 169.8, obsTot: 178.1, cherry: 89.0, pay: 97.9,  full: 99.4  },
-        { s: 2, nomBig: 267.5, nomMb: 436.9, nomTot: 165.9, obsTot: 174.4, cherry: 84.5, pay: 99.0,  full: 100.5 },
-        { s: 3, nomBig: 262.1, nomMb: 425.6, nomTot: 162.2, obsTot: 170.9, cherry: 80.4, pay: 101.3, full: 102.8 },
-        { s: 4, nomBig: 253.0, nomMb: 344.9, nomTot: 146.0, obsTot: 155.2, cherry: 76.7, pay: 105.0, full: 106.6 },
-        { s: 5, nomBig: 248.2, nomMb: 337.8, nomTot: 143.1, obsTot: 152.7, cherry: 73.3, pay: 107.0, full: 108.7 },
-        { s: 6, nomBig: 243.6, nomMb: 331.0, nomTot: 140.3, obsTot: 150.1, cherry: 70.0, pay: 109.0, full: 110.8 }
+        { s: 1, nomBig: 273.1, nomMb: 448.9, nomTot: 169.8, obsTot: 178.1, cherry: 83.6, pay: 97.9,  full: 99.4  },
+        { s: 2, nomBig: 267.5, nomMb: 436.9, nomTot: 165.9, obsTot: 174.4, cherry: 80.1, pay: 99.0,  full: 100.5 },
+        { s: 3, nomBig: 262.1, nomMb: 425.6, nomTot: 162.2, obsTot: 170.9, cherry: 76.9, pay: 101.3, full: 102.8 },
+        { s: 4, nomBig: 253.0, nomMb: 344.9, nomTot: 146.0, obsTot: 155.2, cherry: 74.0, pay: 105.0, full: 106.6 },
+        { s: 5, nomBig: 248.2, nomMb: 337.8, nomTot: 143.1, obsTot: 152.7, cherry: 71.2, pay: 107.0, full: 108.7 },
+        { s: 6, nomBig: 243.6, nomMb: 331.0, nomTot: 140.3, obsTot: 150.1, cherry: 68.7, pay: 109.0, full: 110.8 }
       ].map((d) => {
         const k = d.obsTot / d.nomTot;
         return { ...d, obsBig: d.nomBig * k, obsMb: d.nomMb * k };
@@ -918,9 +919,9 @@
       }
 
       function compute(st) {
-        const coefSbb = numFloat(els.cSbb, 36.0);
-        const coefBb = numFloat(els.cBb, 29.5);
-        const coefMb = numFloat(els.cMb, 7.5);
+        const coefSbb = numFloat(els.cSbb, 21.0);
+        const coefBb = numFloat(els.cBb, 31.0);
+        const coefMb = numFloat(els.cMb, 7.0);
         const coefArt = numFloat(els.cArt, 32.3);
         const normLoss = numFloat(els.cNormLoss, 5.0);
 
@@ -1199,9 +1200,9 @@
       });
 
       $('btnResetCoef').addEventListener('click', () => {
-        els.cSbb.value = '36.0';
-        els.cBb.value = '29.5';
-        els.cMb.value = '7.5';
+        els.cSbb.value = '21.0';
+        els.cBb.value = '31.0';
+        els.cMb.value = '7.0';
         els.cArt.value = '32.3';
         els.cNormLoss.value = '5.0';
         render();
@@ -1289,7 +1290,7 @@
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./sw.js').catch((err) => {
+        navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).catch((err) => {
           console.error('SW registration failed:', err);
         });
       });
