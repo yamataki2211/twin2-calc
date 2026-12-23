@@ -164,7 +164,8 @@
       text-align: center;
     }
     .donut-center-label {
-      font-size: 10px;
+      font-size: 10.5px;
+      font-weight: 700;
       color: var(--text-sub);
     }
     .donut-center-val {
@@ -178,6 +179,7 @@
       display: flex;
       flex-direction: column;
       gap: 8px;
+      min-width: 0;
     }
     .stat-line {
       display: flex;
@@ -193,27 +195,40 @@
       border-radius: 999px;
       min-width: 68px;
       text-align: center;
+      transition: all 0.18s ease;
     }
     .pill-high {
       background: rgba(16, 185, 129, 0.22);
       color: #34d399;
-      border: 1px solid rgba(16, 185, 129, 0.45);
+      border: 1px solid rgba(16, 185, 129, 0.50);
     }
-    .pill-low {
-      background: rgba(100, 116, 139, 0.25);
-      color: #cbd5e1;
-      border: 1px solid rgba(148, 163, 184, 0.3);
+    .pill-danger {
+      background: rgba(244, 63, 94, 0.20);
+      color: #fda4af;
+      border: 1px solid rgba(244, 63, 94, 0.50);
+    }
+    .pill-neutral {
+      background: rgba(100, 116, 139, 0.20);
+      color: #94a3b8;
+      border: 1px solid rgba(148, 163, 184, 0.24);
     }
     .verdict-box {
-      font-size: 12px;
-      padding-top: 4px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      padding-top: 6px;
       border-top: 1px solid var(--border);
+    }
+    .verdict-label {
+      font-size: 10.5px;
       color: var(--text-sub);
+      line-height: 1.2;
     }
     .verdict-text {
+      font-size: 12.5px;
       font-weight: 700;
       color: var(--teal);
-      margin-left: 4px;
+      line-height: 1.35;
     }
 
     /* Setting 1-6 mini chips under donut */
@@ -821,7 +836,7 @@
       <div class="subtitle-pill">実機メニュー画面即判別メイン（12/22 公式解析対応）</div>
     </header>
 
-    <!-- Persistent Result Summary Card (hidden on 公式数値 / 履歴 tabs for focus) -->
+    <!-- Persistent Result Summary Card -->
     <section class="card" id="resultCard">
       <div class="card-title">
         <span class="card-title-left">設定推測結果</span>
@@ -833,9 +848,10 @@
           <svg class="donut-svg" viewBox="0 0 120 120" id="donutSvg">
             <circle cx="60" cy="60" r="46" fill="none" stroke="rgba(148,163,184,0.14)" stroke-width="18"></circle>
             <g id="donutSegments"></g>
+            <g id="donutDividers"></g>
           </svg>
           <div class="donut-center">
-            <span class="donut-center-label">設4〜6</span>
+            <span class="donut-center-label" id="donutCenterLabel">推測結果</span>
             <span class="donut-center-val" id="donutCenterPct">--.-%</span>
           </div>
         </div>
@@ -843,14 +859,15 @@
         <div class="summary-stats">
           <div class="stat-line">
             <span>設定4・5・6合算</span>
-            <span class="pill-val pill-high" id="highSumPct">--.-%</span>
+            <span class="pill-val pill-neutral" id="highSumPct">--.-%</span>
           </div>
           <div class="stat-line">
             <span>設定1〜3合算</span>
-            <span class="pill-val pill-low" id="lowSumPct">--.-%</span>
+            <span class="pill-val pill-neutral" id="lowSumPct">--.-%</span>
           </div>
           <div class="verdict-box">
-            判定結果:<span class="verdict-text" id="verdictText">データ入力待ち</span>
+            <span class="verdict-label">判定結果</span>
+            <span class="verdict-text" id="verdictText">データ入力待ち</span>
           </div>
         </div>
       </div>
@@ -915,7 +932,7 @@
         </div>
 
         <div class="warn-banner" id="inputWarn"></div>
-        <div class="card-caption">メニュー画面に表示される5項目から実際のボーナス確率と設定を推測できます</div>
+        <div class="card-caption">メニュー画面に表示される5項目から実際のボーナス確率と設定を推測</div>
       </section>
 
       <div class="auto-note">※数値入力でリアルタイム自動計算</div>
@@ -1015,7 +1032,7 @@
               <input type="number" data-field="superMb" inputmode="numeric" min="0" placeholder="昇格" />
             </div>
           </div>
-          <div class="card-caption" style="margin-top:4px;">※除ボナG・ART総Gの直接入力は「マイスロ詳細」タブから指定できます</div>
+          <div class="card-caption" style="margin-top:4px;">※除ボナG・ART総Gの直接入力は「マイスロ詳細」タブから指定</div>
         </div>
       </div>
 
@@ -1346,7 +1363,8 @@
         SUPER_MB_NUM: [1, 2, 2, 2, 6, 8],                // / 256 (通常時 MB)
       };
 
-      const SETTING_COLORS = ['#94a3b8', '#64748b', '#60a5fa', '#22c55e', '#10b981', '#2dd4bf'];
+      // Plan Y: High-contrast palette (設1-3: Slate/Sky, 設4: Lime, 設5: Emerald, 設6: Pink)
+      const SETTING_COLORS = ['#64748b', '#94a3b8', '#38bdf8', '#a3e635', '#10b981', '#ec4899'];
       const STORAGE_STATE_KEY = 'twin2_calc_v3_state';
       const STORAGE_HIST_KEY  = 'twin2_calc_v3_history';
 
@@ -1507,17 +1525,20 @@
             verdict = '設定4〜6濃厚（高設定域）';
             verdictColor = '#34d399';
           } else if (highSum >= 62) {
-            verdict = '高設定期待度：高（設4〜6寄り）';
+            verdict = '高設定寄り（設4〜6優勢）';
             verdictColor = '#2dd4bf';
-          } else if (highSum >= 40) {
-            verdict = '中間〜高設定域（様子見）';
+          } else if (highSum >= 50) {
+            verdict = 'やや高設定寄り（様子見）';
             verdictColor = '#38bdf8';
-          } else if (highSum >= 20) {
-            verdict = '低〜中間域寄り（設1〜3優勢）';
+          } else if (highSum >= 38) {
+            verdict = 'やや低設定寄り（様子見）';
             verdictColor = '#fbbf24';
+          } else if (highSum >= 20) {
+            verdict = '低〜中間寄り（設1〜3優勢）';
+            verdictColor = '#fb7185';
           } else {
             verdict = '設定1〜3濃厚（低設定域）';
-            verdictColor = '#f87171';
+            verdictColor = '#f43f5e';
           }
         }
 
@@ -1549,23 +1570,63 @@
         // Top Result Summary
         const hasSub = r.factors.length > 1 || r.usingMysloValid || r.usingMysloArt;
         document.getElementById('modeBadge').textContent = hasSub ? 'メニュー＋マイスロ' : 'メニュー5項目';
-        document.getElementById('donutCenterPct').textContent = r.hasData ? r.highSum.toFixed(1) + '%' : '--.-%';
-        document.getElementById('highSumPct').textContent = r.hasData ? r.highSum.toFixed(1) + '%' : '--.-%';
-        document.getElementById('lowSumPct').textContent  = r.hasData ? r.lowSum.toFixed(1) + '%'  : '--.-%';
+
+        const centerLabelEl = document.getElementById('donutCenterLabel');
+        const centerPctEl   = document.getElementById('donutCenterPct');
+        const highPillEl    = document.getElementById('highSumPct');
+        const lowPillEl     = document.getElementById('lowSumPct');
+
+        if (!r.hasData) {
+          centerLabelEl.textContent = '推測結果';
+          centerLabelEl.style.color = '#94a3b8';
+          centerPctEl.textContent   = '--.-%';
+          centerPctEl.style.color   = '#fff';
+
+          highPillEl.textContent = '--.-%';
+          lowPillEl.textContent  = '--.-%';
+          highPillEl.className   = 'pill-val pill-neutral';
+          lowPillEl.className    = 'pill-val pill-neutral';
+        } else {
+          const isHighDominant = r.highSum >= 50;
+
+          // Plan A: Auto-switch donut center to dominant group
+          if (isHighDominant) {
+            centerLabelEl.textContent = '設4〜6';
+            centerLabelEl.style.color = '#34d399';
+            centerPctEl.textContent   = r.highSum.toFixed(1) + '%';
+            centerPctEl.style.color   = '#34d399';
+          } else {
+            centerLabelEl.textContent = '設1〜3';
+            centerLabelEl.style.color = '#fda4af';
+            centerPctEl.textContent   = r.lowSum.toFixed(1) + '%';
+            centerPctEl.style.color   = '#fb7185';
+          }
+
+          // Plan 1: Seesaw badge coloring (Green for High dominant, Red for Low dominant, Gray for non-dominant)
+          highPillEl.textContent = r.highSum.toFixed(1) + '%';
+          lowPillEl.textContent  = r.lowSum.toFixed(1) + '%';
+          highPillEl.className   = isHighDominant ? 'pill-val pill-high' : 'pill-val pill-neutral';
+          lowPillEl.className    = isHighDominant ? 'pill-val pill-neutral' : 'pill-val pill-danger';
+        }
 
         const verdictEl = document.getElementById('verdictText');
         verdictEl.textContent = r.verdict;
         verdictEl.style.color = r.verdictColor;
 
-        // Donut Chart (Circumference = 2 * PI * 46 ≈ 289.0265)
+        // Plan Y: Donut Chart with high-contrast colors + crisp background-colored segment dividers
         const C = 2 * Math.PI * 46;
         const segGroup = document.getElementById('donutSegments');
+        const divGroup = document.getElementById('donutDividers');
         segGroup.innerHTML = '';
+        divGroup.innerHTML = '';
+
         if (r.hasData) {
           let offset = 0;
+          const boundaries = [];
           r.probs.forEach((pct, i) => {
             const len = (pct / 100) * C;
             if (len <= 0.1) return;
+            boundaries.push(offset);
             const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
             circle.setAttribute('cx', '60');
             circle.setAttribute('cy', '60');
@@ -1578,6 +1639,25 @@
             segGroup.appendChild(circle);
             offset += len;
           });
+
+          // Draw crisp 2.4px slits between segments when 2+ segments exist
+          if (boundaries.length >= 2) {
+            boundaries.forEach(pos => {
+              const angle = (pos / C) * Math.PI * 2;
+              const x1 = 60 + 35 * Math.cos(angle);
+              const y1 = 60 + 35 * Math.sin(angle);
+              const x2 = 60 + 57 * Math.cos(angle);
+              const y2 = 60 + 57 * Math.sin(angle);
+              const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+              line.setAttribute('x1', x1.toFixed(2));
+              line.setAttribute('y1', y1.toFixed(2));
+              line.setAttribute('x2', x2.toFixed(2));
+              line.setAttribute('y2', y2.toFixed(2));
+              line.setAttribute('stroke', '#131c2e');
+              line.setAttribute('stroke-width', '2.4');
+              divGroup.appendChild(line);
+            });
+          }
         }
 
         // Setting 1-6 Chips
@@ -1678,7 +1758,6 @@
         input.addEventListener('input', (e) => {
           const field = e.target.dataset.field;
           state[field] = e.target.value;
-          // Mirror to any duplicated input (accordion <-> MySlo tab)
           document.querySelectorAll(`[data-field="${field}"]`).forEach(other => {
             if (other !== e.target) other.value = e.target.value;
           });
@@ -1702,7 +1781,6 @@
           b.classList.toggle('active', b.dataset.tab === tab);
         });
 
-        // Keep top result card visible on input/detail views, hide on pure reference/history tabs
         const showResult = (tab === 'menu' || tab === 'myslo' || tab === 'detail');
         document.getElementById('resultCard').style.display = showResult ? '' : 'none';
 
@@ -1765,6 +1843,7 @@
             bb: lastResult.bb,
             mb: lastResult.mb,
             highSum: Number(lastResult.highSum.toFixed(1)),
+            lowSum: Number(lastResult.lowSum.toFixed(1)),
             artRate: Number((lastResult.rArt * 100).toFixed(1)),
             totalDen: fmtDen(lastResult.realG, lastResult.totalBonus)
           }
@@ -1780,21 +1859,28 @@
           wrap.innerHTML = '<div class="hist-empty">保存された履歴はまだありません。<br>「履歴に保存」ボタンから現在のデータを記録できます。</div>';
           return;
         }
-        wrap.innerHTML = list.map(item => `
-          <div class="hist-item">
-            <div class="hist-top">
-              <span>${item.ts}</span>
-              <span style="color:var(--teal); font-weight:700;">設4〜6: ${item.summary.highSum}%</span>
+        wrap.innerHTML = list.map(item => {
+          const isHigh = item.summary.highSum >= 50;
+          const badgeColor = isHigh ? '#34d399' : '#fda4af';
+          const badgeText = isHigh
+            ? `設4〜6: ${item.summary.highSum}%`
+            : `設1〜3: ${(item.summary.lowSum ?? (100 - item.summary.highSum).toFixed(1))}%`;
+          return `
+            <div class="hist-item">
+              <div class="hist-top">
+                <span>${item.ts}</span>
+                <span style="color:${badgeColor}; font-weight:700;">${badgeText}</span>
+              </div>
+              <div class="hist-main">
+                総${fmtInt(item.summary.totalG)}G / SBB ${item.summary.sbb}・BB ${item.summary.bb}・MB ${item.summary.mb}（合算 ${item.summary.totalDen} / ART ${item.summary.artRate}%）
+              </div>
+              <div class="hist-actions">
+                <button type="button" class="hist-btn" data-load-id="${item.id}">復元して表示</button>
+                <button type="button" class="hist-btn del" data-del-id="${item.id}">削除</button>
+              </div>
             </div>
-            <div class="hist-main">
-              総${fmtInt(item.summary.totalG)}G / SBB ${item.summary.sbb}・BB ${item.summary.bb}・MB ${item.summary.mb}（合算 ${item.summary.totalDen} / ART ${item.summary.artRate}%）
-            </div>
-            <div class="hist-actions">
-              <button type="button" class="hist-btn" data-load-id="${item.id}">復元して表示</button>
-              <button type="button" class="hist-btn del" data-del-id="${item.id}">削除</button>
-            </div>
-          </div>
-        `).join('');
+          `;
+        }).join('');
 
         wrap.querySelectorAll('[data-load-id]').forEach(btn => {
           btn.addEventListener('click', () => {
