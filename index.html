@@ -110,6 +110,14 @@
       padding: 14px;
       margin-bottom: 12px;
     }
+    .card.spec-card {
+      padding: 12px 8px;
+    }
+    .card.spec-card .card-title,
+    .card.spec-card .spec-note {
+      padding-left: 4px;
+      padding-right: 4px;
+    }
     .card-title {
       display: flex;
       align-items: center;
@@ -518,23 +526,121 @@
       color: var(--teal);
       font-weight: 800;
     }
-    .cell-hi-teal {
-      background: rgba(45, 212, 191, 0.14);
-      color: #5eead4;
-      font-weight: 700;
+
+    /* Official Spec Compact 1-Screen Table & Dynamic 1-Cell Highlights */
+    .spec-legend {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 10px;
+      margin-bottom: 10px;
+      font-size: 10.5px;
+      color: var(--text-sub);
     }
-    .cell-hi-pink {
-      background: rgba(236, 72, 153, 0.18);
-      color: #f9a8d4;
+    .legend-items {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
       font-weight: 700;
+      color: #cbd5e1;
+    }
+    .l-box {
+      width: 9px;
+      height: 9px;
+      border-radius: 3px;
+      display: inline-block;
+    }
+    .l-below { background: rgba(244, 63, 94, 0.45); border: 1px solid #f43f5e; }
+    .l-low   { background: rgba(56, 189, 248, 0.40); border: 1px solid #38bdf8; }
+    .l-high  { background: rgba(16, 185, 129, 0.45); border: 1px solid #10b981; }
+    .l-top   { background: rgba(236, 72, 153, 0.45); border: 1px solid #ec4899; }
+
+    .spec-table {
+      width: 100%;
+      table-layout: fixed;
+    }
+    .spec-table col.col-name {
+      width: 17.5%;
+    }
+    .spec-table col.col-s {
+      width: 13.75%;
     }
     .spec-table th, .spec-table td {
-      padding: 7px 3px;
-      font-size: 10.5px;
+      padding: 7px 1px;
+      font-size: clamp(8.5px, 2.45vw, 10.5px);
+      letter-spacing: -0.03em;
+      font-variant-numeric: tabular-nums;
+      line-height: 1.25;
+      vertical-align: middle;
     }
     .spec-table td:first-child, .spec-table th:first-child {
-      padding-left: 7px;
+      padding-left: 5px;
+      padding-right: 2px;
       font-weight: 700;
+      text-align: left;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .spec-table tr.spec-total-row td {
+      border-top: 1.5px solid rgba(148, 163, 184, 0.34);
+      font-weight: 700;
+      color: #fff;
+    }
+    .spec-actual {
+      display: block;
+      font-size: clamp(7.5px, 2.05vw, 9px);
+      font-weight: 700;
+      color: var(--teal);
+      margin-top: 1px;
+      line-height: 1.1;
+    }
+    .spec-actual:empty {
+      display: none;
+    }
+
+    .cell-match-below {
+      background: rgba(244, 63, 94, 0.22);
+      color: #fda4af !important;
+      font-weight: 800 !important;
+      box-shadow: inset 0 0 0 1px rgba(244, 63, 94, 0.72);
+    }
+    .cell-match-low {
+      background: rgba(56, 189, 248, 0.20);
+      color: #7dd3fc !important;
+      font-weight: 800 !important;
+      box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.68);
+    }
+    .cell-match-high {
+      background: rgba(16, 185, 129, 0.24);
+      color: #6ee7b7 !important;
+      font-weight: 800 !important;
+      box-shadow: inset 0 0 0 1px rgba(16, 185, 129, 0.75);
+    }
+    .cell-match-top,
+    .cell-match-above {
+      background: rgba(236, 72, 153, 0.24);
+      color: #f9a8d4 !important;
+      font-weight: 800 !important;
+      box-shadow: inset 0 0 0 1px rgba(236, 72, 153, 0.78);
+    }
+    .cell-sub-flag {
+      display: block;
+      font-size: 7.5px;
+      line-height: 1.05;
+      margin-top: 1px;
+      font-weight: 800;
+      letter-spacing: 0;
     }
 
     /* Accordion */
@@ -1181,13 +1287,28 @@
 
     <!-- VIEW 4: 公式数値 -->
     <section id="view-spec" class="view">
-      <div class="card">
+      <div class="spec-legend">
+        <span id="specLegendMsg">入力値の近似設定（1セル）を自動ハイライト</span>
+        <div class="legend-items">
+          <span class="legend-item"><span class="l-box l-below"></span>設1未満</span>
+          <span class="legend-item"><span class="l-box l-low"></span>設1〜3</span>
+          <span class="legend-item"><span class="l-box l-high"></span>設4〜5</span>
+          <span class="legend-item"><span class="l-box l-top"></span>設6/以上</span>
+        </div>
+      </div>
+
+      <div class="card spec-card">
         <h2 class="card-title">
           <span class="card-title-left">ボーナス確率（設定1〜6）</span>
           <span class="card-badge">12/22 公式</span>
         </h2>
         <div class="table-wrap">
           <table class="spec-table">
+            <colgroup>
+              <col class="col-name" />
+              <col class="col-s" /><col class="col-s" /><col class="col-s" />
+              <col class="col-s" /><col class="col-s" /><col class="col-s" />
+            </colgroup>
             <thead>
               <tr>
                 <th>種別</th>
@@ -1200,33 +1321,32 @@
               </tr>
             </thead>
             <tbody>
-              <tr>
-                <td>SBB</td>
+              <tr data-spec-row="sbb">
+                <td>SBB<span class="spec-actual" data-actual="sbb"></span></td>
                 <td>1/3276.8</td><td>1/3120.8</td><td>1/2978.9</td><td>1/2849.4</td><td>1/2730.7</td><td>1/2621.4</td>
               </tr>
               <tr>
-                <td>同色BB(各)</td>
+                <td>同色(各)</td>
                 <td>1/1638.4</td><td>1/1598.4</td><td>1/1560.4</td><td>1/1524.1</td><td>1/1489.5</td><td>1/1456.4</td>
               </tr>
               <tr>
-                <td>赤異色BB</td>
+                <td>赤異色</td>
                 <td>1/1213.6</td><td>1/1191.6</td><td>1/1170.3</td><td>1/1110.8</td><td>1/1092.3</td><td>1/1074.4</td>
               </tr>
               <tr>
-                <td>青異色BB</td>
+                <td>青異色</td>
                 <td>1/762.0</td><td>1/753.3</td><td>1/744.7</td><td>1/720.2</td><td>1/712.3</td><td>1/704.7</td>
               </tr>
-              <tr>
-                <td>通常BB合算</td>
+              <tr data-spec-row="bb">
+                <td>通常BB<span class="spec-actual" data-actual="bb"></span></td>
                 <td>1/297.9</td><td>1/292.6</td><td>1/287.4</td><td>1/277.7</td><td>1/273.1</td><td>1/268.6</td>
               </tr>
-              <tr>
-                <td>MB合算</td>
-                <td>1/448.9</td><td>1/436.9</td><td>1/425.6</td>
-                <td class="cell-hi-teal">1/344.9</td><td class="cell-hi-teal">1/337.8</td><td class="cell-hi-teal">1/331.0</td>
+              <tr data-spec-row="mb">
+                <td>MB合算<span class="spec-actual" data-actual="mb"></span></td>
+                <td>1/448.9</td><td>1/436.9</td><td>1/425.6</td><td>1/344.9</td><td>1/337.8</td><td>1/331.0</td>
               </tr>
-              <tr class="highlight-row">
-                <td>ボーナス合算</td>
+              <tr class="spec-total-row" data-spec-row="totalBonus">
+                <td>合算<span class="spec-actual" data-actual="totalBonus"></span></td>
                 <td>1/169.8</td><td>1/165.9</td><td>1/162.2</td><td>1/146.0</td><td>1/143.1</td><td>1/140.3</td>
               </tr>
             </tbody>
@@ -1234,12 +1354,17 @@
         </div>
       </div>
 
-      <div class="card">
+      <div class="card spec-card">
         <h2 class="card-title">
           <span class="card-title-left">レア小役確率（設定1〜6）</span>
         </h2>
         <div class="table-wrap">
           <table class="spec-table">
+            <colgroup>
+              <col class="col-name" />
+              <col class="col-s" /><col class="col-s" /><col class="col-s" />
+              <col class="col-s" /><col class="col-s" /><col class="col-s" />
+            </colgroup>
             <thead>
               <tr>
                 <th>小役</th>
@@ -1252,13 +1377,12 @@
               </tr>
             </thead>
             <tbody>
-              <tr>
-                <td>チェリー</td>
-                <td>1/83.6</td><td>1/81.2</td><td>1/79.0</td>
-                <td class="cell-hi-teal">1/75.2</td><td class="cell-hi-teal">1/73.3</td><td class="cell-hi-teal">1/71.5</td>
+              <tr data-spec-row="cherry">
+                <td>チェリー<span class="spec-actual" data-actual="cherry"></span></td>
+                <td>1/83.6</td><td>1/81.2</td><td>1/79.0</td><td>1/75.2</td><td>1/73.3</td><td>1/71.5</td>
               </tr>
-              <tr>
-                <td>カバン</td>
+              <tr data-spec-row="kaban">
+                <td>カバン<span class="spec-actual" data-actual="kaban"></span></td>
                 <td>1/71.6</td><td>1/70.6</td><td>1/69.6</td><td>1/68.6</td><td>1/67.6</td><td>1/66.6</td>
               </tr>
             </tbody>
@@ -1266,16 +1390,21 @@
         </div>
       </div>
 
-      <div class="card">
+      <div class="card spec-card">
         <h2 class="card-title" style="margin-bottom:4px;">
           <span class="card-title-left">通常時 特殊ボーナス昇格率</span>
         </h2>
-        <div style="font-size:11px; color:var(--text-sub); margin-bottom:8px;">※ART高確・S-AT中は対象外</div>
+        <div class="spec-note" style="font-size:11px; color:var(--text-sub); margin-bottom:8px;">※ART高確・S-AT中は対象外</div>
         <div class="table-wrap">
           <table class="spec-table">
+            <colgroup>
+              <col class="col-name" />
+              <col class="col-s" /><col class="col-s" /><col class="col-s" />
+              <col class="col-s" /><col class="col-s" /><col class="col-s" />
+            </colgroup>
             <thead>
               <tr>
-                <th>ボーナス</th>
+                <th>種別</th>
                 <th>設1</th>
                 <th>設2</th>
                 <th>設3</th>
@@ -1285,15 +1414,13 @@
               </tr>
             </thead>
             <tbody>
-              <tr>
-                <td>ロリロリBIG</td>
-                <td>1.6%</td><td>1.6%</td><td>2.3%</td><td>2.3%</td>
-                <td class="cell-hi-teal">2.3%</td><td class="cell-hi-pink">3.1%</td>
+              <tr data-spec-row="loli">
+                <td>ロリBIG<span class="spec-actual" data-actual="loli"></span></td>
+                <td>1.6%</td><td>1.6%</td><td>2.3%</td><td>2.3%</td><td>2.3%</td><td>3.1%</td>
               </tr>
-              <tr>
-                <td>超MB</td>
-                <td>0.4%</td><td>0.8%</td><td>0.8%</td><td>0.8%</td>
-                <td class="cell-hi-teal">2.3%</td><td class="cell-hi-pink">3.1%</td>
+              <tr data-spec-row="superMb">
+                <td>超MB<span class="spec-actual" data-actual="superMb"></span></td>
+                <td>0.4%</td><td>0.8%</td><td>0.8%</td><td>0.8%</td><td>2.3%</td><td>3.1%</td>
               </tr>
             </tbody>
           </table>
@@ -1357,11 +1484,31 @@
         SBB_NUM:      [20, 21, 22, 23, 24, 25],          // / 65536
         BB_NUM:       [220, 224, 228, 236, 240, 244],    // / 65536 (赤同+青同+赤異+青異)
         MB_NUM:       [146, 150, 154, 190, 194, 198],    // / 65536 (赤MB+青MB)
+        TOTAL_NUM:    [386, 395, 404, 449, 458, 467],    // / 65536 (全ボーナス合算)
         CHERRY_DEN:   [83.6, 81.2, 79.0, 75.2, 73.3, 71.5],
         KABAN_DEN:    [71.6, 70.6, 69.6, 68.6, 67.6, 66.6],
         LOLI_NUM:     [4, 4, 6, 6, 6, 8],                // / 256 (通常時 異色BIG)
         SUPER_MB_NUM: [1, 2, 2, 2, 6, 8],                // / 256 (通常時 MB)
       };
+
+      const SPEC_PROBS = {
+        sbb:        SPEC.SBB_NUM.map(n => n / 65536),
+        bb:         SPEC.BB_NUM.map(n => n / 65536),
+        mb:         SPEC.MB_NUM.map(n => n / 65536),
+        totalBonus: SPEC.TOTAL_NUM.map(n => n / 65536),
+        cherry:     SPEC.CHERRY_DEN.map(d => 1 / d),
+        kaban:      SPEC.KABAN_DEN.map(d => 1 / d),
+        loli:       SPEC.LOLI_NUM.map(n => n / 256),
+        superMb:    SPEC.SUPER_MB_NUM.map(n => n / 256),
+      };
+
+      // Cache base text of every dynamic spec table cell so sub-flags can be cleanly updated
+      document.querySelectorAll('tr[data-spec-row]').forEach(tr => {
+        const tds = tr.querySelectorAll('td');
+        for (let i = 1; i <= 6; i++) {
+          if (tds[i]) tds[i].dataset.baseText = tds[i].textContent.trim();
+        }
+      });
 
       // Plan Y: High-contrast palette (設1-3: Slate/Sky, 設4: Lime, 設5: Emerald, 設6: Pink)
       const SETTING_COLORS = ['#64748b', '#94a3b8', '#38bdf8', '#a3e635', '#10b981', '#ec4899'];
@@ -1392,6 +1539,12 @@
         if (!games || games <= 0 || !count || count <= 0) return '---';
         return '1/' + (games / count).toFixed(1);
       };
+      const fmtDenCompact = (games, count) => {
+        if (!games || games <= 0) return '';
+        if (!count || count <= 0) return '実0回';
+        const d = games / count;
+        return '実1/' + (d >= 1000 ? Math.round(d) : d.toFixed(1));
+      };
 
       const showToast = (msg) => {
         const el = document.getElementById('toast');
@@ -1400,6 +1553,40 @@
         clearTimeout(showToast._t);
         showToast._t = setTimeout(() => el.classList.remove('show'), 2000);
       };
+
+      // Pick strictly 1 closest setting cell (with directional tie-breaker for flat bands)
+      function findClosestSetting(pActual, specProbs) {
+        if (pActual < specProbs[0]) {
+          return { idx: 0, status: 'below' };
+        }
+        if (pActual > specProbs[5]) {
+          return { idx: 5, status: 'above' };
+        }
+        let minDiff = Infinity;
+        for (let i = 0; i < 6; i++) {
+          const d = Math.abs(pActual - specProbs[i]);
+          if (d < minDiff) minDiff = d;
+        }
+        const tied = [];
+        for (let i = 0; i < 6; i++) {
+          if (Math.abs(Math.abs(pActual - specProbs[i]) - minDiff) <= 1e-12) {
+            tied.push(i);
+          }
+        }
+        let idx = tied[0];
+        if (tied.length > 1) {
+          const refVal = specProbs[tied[0]];
+          if (pActual < refVal) {
+            idx = tied[0];
+          } else if (pActual > refVal) {
+            idx = tied[tied.length - 1];
+          } else {
+            idx = tied[Math.floor((tied.length - 1) / 2)];
+          }
+        }
+        const status = idx === 5 ? 'top' : (idx >= 3 ? 'high' : 'low');
+        return { idx, status };
+      }
 
       // ============================================================
       // Calculation Engine (Physics Model v2 + Bayesian Likelihood)
@@ -1555,6 +1742,83 @@
       }
 
       // ============================================================
+      // Dynamic Spec Table 1-Cell Highlighting
+      // ============================================================
+      function updateSpecRow(rowKey, pActual, actualLabel) {
+        const tr = document.querySelector(`tr[data-spec-row="${rowKey}"]`);
+        if (!tr) return;
+        const actualEl = tr.querySelector(`[data-actual="${rowKey}"]`);
+        if (actualEl) actualEl.textContent = actualLabel || '';
+
+        const tds = tr.querySelectorAll('td');
+        for (let i = 1; i <= 6; i++) {
+          const td = tds[i];
+          if (!td) continue;
+          td.classList.remove('cell-match-below', 'cell-match-low', 'cell-match-high', 'cell-match-top', 'cell-match-above');
+          td.textContent = td.dataset.baseText;
+        }
+
+        if (pActual === null || pActual === undefined) return;
+
+        const match = findClosestSetting(pActual, SPEC_PROBS[rowKey]);
+        const targetTd = tds[match.idx + 1];
+        if (!targetTd) return;
+
+        targetTd.classList.add('cell-match-' + match.status);
+        if (match.status === 'below') {
+          targetTd.innerHTML = `${targetTd.dataset.baseText}<span class="cell-sub-flag">▼未満</span>`;
+        } else if (match.status === 'above') {
+          targetTd.innerHTML = `${targetTd.dataset.baseText}<span class="cell-sub-flag">▲以上</span>`;
+        }
+      }
+
+      function renderSpecHighlights(r) {
+        const legendMsg = document.getElementById('specLegendMsg');
+        const hasAnyInput = r.hasData || (r.normDiffBig > 0 && r.loliBig !== null) || (r.normMb > 0 && r.superMb !== null);
+        legendMsg.textContent = hasAnyInput
+          ? '入力値の近似設定（1セル）をハイライト中'
+          : '※データ入力時に近似設定（1セル）を自動ハイライト';
+
+        if (r.hasData) {
+          updateSpecRow('sbb',        r.sbb / r.realG,        fmtDenCompact(r.realG, r.sbb));
+          updateSpecRow('bb',         r.bb / r.realG,         fmtDenCompact(r.realG, r.bb));
+          updateSpecRow('mb',         r.mb / r.realG,         fmtDenCompact(r.realG, r.mb));
+          updateSpecRow('totalBonus', r.totalBonus / r.realG, fmtDenCompact(r.realG, r.totalBonus));
+        } else {
+          updateSpecRow('sbb', null, '');
+          updateSpecRow('bb', null, '');
+          updateSpecRow('mb', null, '');
+          updateSpecRow('totalBonus', null, '');
+        }
+
+        if (r.cherry !== null && r.validG > 0) {
+          updateSpecRow('cherry', r.cherry / r.validG, fmtDenCompact(r.validG, r.cherry));
+        } else {
+          updateSpecRow('cherry', null, '');
+        }
+
+        if (r.kaban !== null && r.validG > 0) {
+          updateSpecRow('kaban', r.kaban / r.validG, fmtDenCompact(r.validG, r.kaban));
+        } else {
+          updateSpecRow('kaban', null, '');
+        }
+
+        if (r.normDiffBig !== null && r.normDiffBig > 0 && r.loliBig !== null && r.loliBig <= r.normDiffBig) {
+          const p = r.loliBig / r.normDiffBig;
+          updateSpecRow('loli', p, `実${(p * 100).toFixed(1)}%`);
+        } else {
+          updateSpecRow('loli', null, '');
+        }
+
+        if (r.normMb !== null && r.normMb > 0 && r.superMb !== null && r.superMb <= r.normMb) {
+          const p = r.superMb / r.normMb;
+          updateSpecRow('superMb', p, `実${(p * 100).toFixed(1)}%`);
+        } else {
+          updateSpecRow('superMb', null, '');
+        }
+      }
+
+      // ============================================================
       // Rendering
       // ============================================================
       function render(r) {
@@ -1589,7 +1853,6 @@
         } else {
           const isHighDominant = r.highSum >= 50;
 
-          // Plan A: Auto-switch donut center to dominant group
           if (isHighDominant) {
             centerLabelEl.textContent = '設4〜6';
             centerLabelEl.style.color = '#34d399';
@@ -1602,7 +1865,6 @@
             centerPctEl.style.color   = '#fb7185';
           }
 
-          // Plan 1: Seesaw badge coloring (Green for High dominant, Red for Low dominant, Gray for non-dominant)
           highPillEl.textContent = r.highSum.toFixed(1) + '%';
           lowPillEl.textContent  = r.lowSum.toFixed(1) + '%';
           highPillEl.className   = isHighDominant ? 'pill-val pill-high' : 'pill-val pill-neutral';
@@ -1613,7 +1875,7 @@
         verdictEl.textContent = r.verdict;
         verdictEl.style.color = r.verdictColor;
 
-        // Plan Y: Donut Chart with high-contrast colors + crisp background-colored segment dividers
+        // Donut Chart with high-contrast colors + crisp dividers
         const C = 2 * Math.PI * 46;
         const segGroup = document.getElementById('donutSegments');
         const divGroup = document.getElementById('donutDividers');
@@ -1640,7 +1902,6 @@
             offset += len;
           });
 
-          // Draw crisp 2.4px slits between segments when 2+ segments exist
           if (boundaries.length >= 2) {
             boundaries.forEach(pos => {
               const angle = (pos / C) * Math.PI * 2;
@@ -1723,6 +1984,9 @@
         document.getElementById('detRealG').textContent  = r.hasData ? `${fmtInt(r.realG)}G` : '---';
         document.getElementById('detArt').textContent    = r.validG > 0 ? `${fmtInt(r.artG)}G (${(r.rArt * 100).toFixed(1)}%)` : '---';
         document.getElementById('detFactors').textContent = r.factors.length ? r.factors.join(' / ') : '未入力';
+
+        // Official Spec Table Dynamic Highlights
+        renderSpecHighlights(r);
       }
 
       // ============================================================
