@@ -1715,4 +1715,880 @@
       <span>マイスロ詳細</span>
     </button>
     <button class="nav-btn" data-tab="spec">
-      <svg viewBox="0 0 24 24"><path d="M4 19h16M6 16l4-5 4
+      <svg viewBox="0 0 24 24"><path d="M4 19h16M6 16l4-5 4 3 4-7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span>公式数値</span>
+    </button>
+    <button class="nav-btn" data-tab="history">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2" stroke-linecap="round"/></svg>
+      <span>履歴</span>
+    </button>
+  </nav>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    (() => {
+      // ============================================================
+      // 12/22 Official Specs (65536 / 256 Exact Numerators & Rare Roles)
+      // ============================================================
+      const SPEC = {
+        SBB_NUM:      [20, 21, 22, 23, 24, 25],          // / 65536
+        BB_NUM:       [220, 224, 228, 236, 240, 244],    // / 65536 (赤同+青同+赤異+青異)
+        MB_NUM:       [146, 150, 154, 190, 194, 198],    // / 65536 (赤MB+青MB)
+        TOTAL_NUM:    [386, 395, 404, 449, 458, 467],    // / 65536 (全ボーナス合算)
+        CHERRY_DEN:   [83.6, 81.2, 79.0, 75.2, 73.3, 71.5],
+        KABAN_DEN:    [71.6, 70.6, 69.6, 68.6, 67.6, 66.6],
+        LOLI_NUM:     [4, 4, 6, 6, 6, 8],                // / 256 (通常時 異色BIG)
+        SUPER_MB_NUM: [1, 2, 2, 2, 6, 8],                // / 256 (通常時 MB)
+      };
+
+      const SPEC_PROBS = {
+        sbb:        SPEC.SBB_NUM.map(n => n / 65536),
+        bb:         SPEC.BB_NUM.map(n => n / 65536),
+        mb:         SPEC.MB_NUM.map(n => n / 65536),
+        totalBonus: SPEC.TOTAL_NUM.map(n => n / 65536),
+        cherry:     SPEC.CHERRY_DEN.map(d => 1 / d),
+        kaban:      SPEC.KABAN_DEN.map(d => 1 / d),
+        loli:       SPEC.LOLI_NUM.map(n => n / 256),
+        superMb:    SPEC.SUPER_MB_NUM.map(n => n / 256),
+      };
+
+      // Cache base text of every dynamic spec table cell so sub-flags can be cleanly updated
+      document.querySelectorAll('tr[data-spec-row]').forEach(tr => {
+        const tds = tr.querySelectorAll('td');
+        for (let i = 1; i <= 6; i++) {
+          if (tds[i]) tds[i].dataset.baseText = tds[i].textContent.trim();
+        }
+      });
+
+      // High-contrast palette (設1-3: Slate/Sky, 設4: Lime, 設5: Emerald, 設6: Pink)
+      const SETTING_COLORS = ['#64748b', '#94a3b8', '#38bdf8', '#a3e635', '#10b981', '#ec4899'];
+      const STORAGE_STATE_KEY = 'twin2_calc_v3_state';
+      const STORAGE_HIST_KEY  = 'twin2_calc_v3_history';
+
+      const FIELDS = [
+        'totalG', 'atCount', 'sbb', 'bb', 'mb',
+        'mysloValidG', 'mysloArtG', 'cherry', 'kaban',
+        'normDiffBig', 'loliBig', 'normMb', 'superMb'
+      ];
+
+      let state = {};
+      FIELDS.forEach(f => state[f] = '');
+      state.excluded = [false, false, false, false, false, false];
+      let lastResult = null;
+
+      // ============================================================
+      // Utilities
+      // ============================================================
+      const parseNum = (val) => {
+        if (val === '' || val === null || val === undefined) return null;
+        const n = Number(val);
+        return Number.isFinite(n) && n >= 0 ? n : null;
+      };
+
+      const fmtInt = (n) => Math.round(n).toLocaleString('ja-JP');
+      const fmtDen = (games, count) => {
+        if (!games || games <= 0 || !count || count <= 0) return '---';
+        return '1/' + (games / count).toFixed(1);
+      };
+      const fmtDenCompact = (games, count) => {
+        if (!games || games <= 0) return '';
+        if (!count || count <= 0) return '実0回';
+        const d = games / count;
+        return '実1/' + (d >= 1000 ? Math.round(d) : d.toFixed(1));
+      };
+      const fmtSigned = (v, digits = 2) => (v >= 0 ? '+' : '') + v.toFixed(digits);
+
+      const logMeanExp = (arr) => {
+        const m = Math.max(...arr);
+        const s = arr.reduce((acc, v) => acc + Math.exp(v - m), 0);
+        return m + Math.log(s / arr.length);
+      };
+
+      const sigmaClass = (z) => {
+        const abs = Math.abs(z);
+        if (abs < 1.0) return 'sigma-neutral';
+        if (abs < 1.5) return 'sigma-warn';
+        return z >= 0 ? 'sigma-pos' : 'sigma-neg';
+      };
+
+      const normalizeExcluded = (arr) => {
+        if (!Array.isArray(arr) || arr.length !== 6) {
+          return [false, false, false, false, false, false];
+        }
+        const normalized = arr.map(Boolean);
+        return normalized.every(Boolean) ? [false, false, false, false, false, false] : normalized;
+      };
+
+      const showToast = (msg) => {
+        const el = document.getElementById('toast');
+        el.textContent = msg;
+        el.classList.add('show');
+        clearTimeout(showToast._t);
+        showToast._t = setTimeout(() => el.classList.remove('show'), 2000);
+      };
+
+      // Pick strictly 1 closest setting cell (with directional tie-breaker for flat bands)
+      function findClosestSetting(pActual, specProbs) {
+        if (pActual < specProbs[0]) {
+          return { idx: 0, status: 'below' };
+        }
+        if (pActual > specProbs[5]) {
+          return { idx: 5, status: 'above' };
+        }
+        let minDiff = Infinity;
+        for (let i = 0; i < 6; i++) {
+          const d = Math.abs(pActual - specProbs[i]);
+          if (d < minDiff) minDiff = d;
+        }
+        const tied = [];
+        for (let i = 0; i < 6; i++) {
+          if (Math.abs(Math.abs(pActual - specProbs[i]) - minDiff) <= 1e-12) {
+            tied.push(i);
+          }
+        }
+        let idx = tied[0];
+        if (tied.length > 1) {
+          const refVal = specProbs[tied[0]];
+          if (pActual < refVal) {
+            idx = tied[0];
+          } else if (pActual > refVal) {
+            idx = tied[tied.length - 1];
+          } else {
+            idx = tied[Math.floor((tied.length - 1) / 2)];
+          }
+        }
+        const status = idx === 5 ? 'top' : (idx >= 3 ? 'high' : 'low');
+        return { idx, status };
+      }
+
+      // ============================================================
+      // Calculation Engine (Physics Model v2 + Bayesian Likelihood)
+      // ============================================================
+      function compute() {
+        const totalG      = parseNum(state.totalG) ?? 0;
+        const atCount     = parseNum(state.atCount) ?? 0;
+        const sbb         = parseNum(state.sbb) ?? 0;
+        const bb          = parseNum(state.bb) ?? 0;
+        const mb          = parseNum(state.mb) ?? 0;
+        const mysloValidG = parseNum(state.mysloValidG);
+        const mysloArtG   = parseNum(state.mysloArtG);
+        const cherry      = parseNum(state.cherry);
+        const kaban       = parseNum(state.kaban);
+        const normDiffBig = parseNum(state.normDiffBig);
+        const loliBig     = parseNum(state.loliBig);
+        const normMb      = parseNum(state.normMb);
+        const superMb     = parseNum(state.superMb);
+        const excluded    = normalizeExcluded(state.excluded);
+
+        const totalBonus = sbb + bb + mb;
+        const estBonusG  = 21.0 * sbb + 31.0 * bb + 7.0 * mb;
+
+        let validG = 0;
+        let bonusG = estBonusG;
+        let usingMysloValid = false;
+
+        if (mysloValidG !== null && mysloValidG > 0) {
+          validG = mysloValidG;
+          bonusG = totalG > mysloValidG ? (totalG - mysloValidG) : estBonusG;
+          usingMysloValid = true;
+        } else if (totalG > 0) {
+          validG = totalG - estBonusG;
+        }
+
+        let inputWarn = '';
+        if (!usingMysloValid && totalG > 0 && validG <= 0) {
+          inputWarn = `総ゲーム数（${fmtInt(totalG)}G）がボーナス消化G（約${fmtInt(estBonusG)}G）以下です。入力値を確認してください。`;
+        }
+
+        const artG = (mysloArtG !== null && mysloArtG > 0) ? mysloArtG : (atCount * 32.3);
+        const rArt = validG > 0 ? Math.min(1.0, Math.max(0, artG / validG)) : 0;
+        const tau  = 5.0 + rArt * 13.0;
+        const deadZoneG = totalBonus * tau;
+        const realG = validG > 0 ? Math.max(0, validG - deadZoneG) : 0;
+
+        if (!inputWarn && validG > 0 && realG <= 0) {
+          inputWarn = '実質抽選Gが0以下になりました。総ゲーム数またはボーナス回数を確認してください。';
+        }
+
+        let promoWarn = '';
+        if (normDiffBig !== null && loliBig !== null && loliBig > normDiffBig) {
+          promoWarn = 'ロリロリBIG回数が通常時・異色BIG回数を超えています。';
+        } else if (normMb !== null && superMb !== null && superMb > normMb) {
+          promoWarn = '超MB回数が通常時・MB回数を超えています。';
+        }
+
+        const hasData = realG > 0;
+        const factors = [];
+        const logL = [0, 0, 0, 0, 0, 0];
+        const decomp = [];
+
+        const pushPoissonFactor = (label, obsText, count, trials, probsArr) => {
+          const ll = [0, 0, 0, 0, 0, 0];
+          for (let i = 0; i < 6; i++) {
+            const lam = trials * probsArr[i];
+            ll[i] = (count > 0 ? count * Math.log(lam) : 0) - lam;
+            logL[i] += ll[i];
+          }
+          const llr = logMeanExp([ll[3], ll[4], ll[5]]) - logMeanExp([ll[0], ll[1], ll[2]]);
+          const mu1 = trials * probsArr[0];
+          const mu6 = trials * probsArr[5];
+          const z1 = mu1 > 0 ? (count - mu1) / Math.sqrt(mu1) : 0;
+          const z6 = mu6 > 0 ? (count - mu6) / Math.sqrt(mu6) : 0;
+          decomp.push({ label, obsText, llr, z1, z6 });
+        };
+
+        const pushBinomialFactor = (label, obsText, count, trials, probsArr) => {
+          const ll = [0, 0, 0, 0, 0, 0];
+          for (let i = 0; i < 6; i++) {
+            const p = probsArr[i];
+            ll[i] = count * Math.log(p) + (trials - count) * Math.log(1 - p);
+            logL[i] += ll[i];
+          }
+          const llr = logMeanExp([ll[3], ll[4], ll[5]]) - logMeanExp([ll[0], ll[1], ll[2]]);
+          const sd1 = Math.sqrt(trials * probsArr[0] * (1 - probsArr[0]));
+          const sd6 = Math.sqrt(trials * probsArr[5] * (1 - probsArr[5]));
+          const z1 = sd1 > 0 ? (count - trials * probsArr[0]) / sd1 : 0;
+          const z6 = sd6 > 0 ? (count - trials * probsArr[5]) / sd6 : 0;
+          decomp.push({ label, obsText, llr, z1, z6 });
+        };
+
+        if (hasData) {
+          factors.push('SBB・通常BB・MB');
+          pushPoissonFactor('SBB', `${sbb}回 (${fmtDen(realG, sbb)})`, sbb, realG, SPEC_PROBS.sbb);
+          pushPoissonFactor('通常BB', `${bb}回 (${fmtDen(realG, bb)})`, bb, realG, SPEC_PROBS.bb);
+          pushPoissonFactor('MB合算', `${mb}回 (${fmtDen(realG, mb)})`, mb, realG, SPEC_PROBS.mb);
+
+          if (cherry !== null && validG > 0) {
+            factors.push('チェリー');
+            pushPoissonFactor('チェリー', `${cherry}回 (${fmtDen(validG, cherry)})`, cherry, validG, SPEC_PROBS.cherry);
+          }
+
+          if (kaban !== null && validG > 0) {
+            factors.push('カバン');
+            pushPoissonFactor('カバン', `${kaban}回 (${fmtDen(validG, kaban)})`, kaban, validG, SPEC_PROBS.kaban);
+          }
+
+          if (normDiffBig !== null && normDiffBig > 0 && loliBig !== null && loliBig <= normDiffBig) {
+            factors.push('ロリロリBIG');
+            const pct = ((loliBig / normDiffBig) * 100).toFixed(1) + '%';
+            pushBinomialFactor('ロリロリBIG', `${loliBig}/${normDiffBig} (${pct})`, loliBig, normDiffBig, SPEC_PROBS.loli);
+          }
+
+          if (normMb !== null && normMb > 0 && superMb !== null && superMb <= normMb) {
+            factors.push('超MB');
+            const pct = ((superMb / normMb) * 100).toFixed(1) + '%';
+            pushBinomialFactor('超MB', `${superMb}/${normMb} (${pct})`, superMb, normMb, SPEC_PROBS.superMb);
+          }
+        }
+
+        const activeIndices = [];
+        const excludedLabels = [];
+        for (let i = 0; i < 6; i++) {
+          if (excluded[i]) excludedLabels.push(`設${i + 1}`);
+          else activeIndices.push(i);
+        }
+
+        let probs = [16.67, 16.67, 16.67, 16.67, 16.67, 16.67];
+        if (hasData && activeIndices.length > 0) {
+          const maxLL = Math.max(...activeIndices.map(i => logL[i]));
+          const exps = logL.map((v, i) => (excluded[i] ? 0 : Math.exp(v - maxLL)));
+          const sum = exps.reduce((a, b) => a + b, 0);
+          probs = exps.map(e => (sum > 0 ? (e / sum) * 100 : 0));
+        }
+
+        const lowSum  = probs[0] + probs[1] + probs[2];
+        const highSum = probs[3] + probs[4] + probs[5];
+
+        let verdict = 'データ入力待ち';
+        let verdictColor = '#94a3b8';
+        if (hasData) {
+          if (activeIndices.length === 1) {
+            const onlyIdx = activeIndices[0];
+            verdict = `設定${onlyIdx + 1}確定（他設定除外中）`;
+            verdictColor = onlyIdx >= 3 ? '#34d399' : '#fb7185';
+          } else if (highSum >= 80) {
+            verdict = '設定4〜6濃厚（高設定域）';
+            verdictColor = '#34d399';
+          } else if (highSum >= 62) {
+            verdict = '高設定寄り（設4〜6優勢）';
+            verdictColor = '#2dd4bf';
+          } else if (highSum >= 50) {
+            verdict = 'やや高設定寄り（様子見）';
+            verdictColor = '#38bdf8';
+          } else if (highSum >= 38) {
+            verdict = 'やや低設定寄り（様子見）';
+            verdictColor = '#fbbf24';
+          } else if (highSum >= 20) {
+            verdict = '低〜中間寄り（設1〜3優勢）';
+            verdictColor = '#fb7185';
+          } else {
+            verdict = '設定1〜3濃厚（低設定域）';
+            verdictColor = '#f43f5e';
+          }
+        }
+
+        lastResult = {
+          hasData, totalG, atCount, sbb, bb, mb, totalBonus,
+          bonusG, validG, artG, rArt, tau, deadZoneG, realG,
+          cherry, kaban, normDiffBig, loliBig, normMb, superMb,
+          usingMysloValid, usingMysloArt: (mysloArtG !== null && mysloArtG > 0),
+          excluded, excludedLabels, activeIndices,
+          probs, lowSum, highSum, verdict, verdictColor,
+          factors, decomp, inputWarn, promoWarn
+        };
+
+        render(lastResult);
+      }
+
+      // ============================================================
+      // Dynamic Spec Table 1-Cell Highlighting
+      // ============================================================
+      function updateSpecRow(rowKey, pActual, actualLabel) {
+        const tr = document.querySelector(`tr[data-spec-row="${rowKey}"]`);
+        if (!tr) return;
+        const actualEl = tr.querySelector(`[data-actual="${rowKey}"]`);
+        if (actualEl) actualEl.textContent = actualLabel || '';
+
+        const tds = tr.querySelectorAll('td');
+        for (let i = 1; i <= 6; i++) {
+          const td = tds[i];
+          if (!td) continue;
+          td.classList.remove('cell-match-below', 'cell-match-low', 'cell-match-high', 'cell-match-top', 'cell-match-above');
+          td.textContent = td.dataset.baseText;
+        }
+
+        if (pActual === null || pActual === undefined) return;
+
+        const match = findClosestSetting(pActual, SPEC_PROBS[rowKey]);
+        const targetTd = tds[match.idx + 1];
+        if (!targetTd) return;
+
+        targetTd.classList.add('cell-match-' + match.status);
+        if (match.status === 'below') {
+          targetTd.innerHTML = `${targetTd.dataset.baseText}<span class="cell-sub-flag">▼未満</span>`;
+        } else if (match.status === 'above') {
+          targetTd.innerHTML = `${targetTd.dataset.baseText}<span class="cell-sub-flag">▲以上</span>`;
+        }
+      }
+
+      function renderSpecHighlights(r) {
+        const legendMsg = document.getElementById('specLegendMsg');
+        const hasAnyInput = r.hasData || (r.normDiffBig > 0 && r.loliBig !== null) || (r.normMb > 0 && r.superMb !== null);
+        legendMsg.textContent = hasAnyInput
+          ? '入力値の近似設定（1セル）をハイライト中'
+          : '※データ入力時に近似設定（1セル）を自動ハイライト';
+
+        if (r.hasData) {
+          updateSpecRow('sbb',        r.sbb / r.realG,        fmtDenCompact(r.realG, r.sbb));
+          updateSpecRow('bb',         r.bb / r.realG,         fmtDenCompact(r.realG, r.bb));
+          updateSpecRow('mb',         r.mb / r.realG,         fmtDenCompact(r.realG, r.mb));
+          updateSpecRow('totalBonus', r.totalBonus / r.realG, fmtDenCompact(r.realG, r.totalBonus));
+        } else {
+          updateSpecRow('sbb', null, '');
+          updateSpecRow('bb', null, '');
+          updateSpecRow('mb', null, '');
+          updateSpecRow('totalBonus', null, '');
+        }
+
+        if (r.cherry !== null && r.validG > 0) {
+          updateSpecRow('cherry', r.cherry / r.validG, fmtDenCompact(r.validG, r.cherry));
+        } else {
+          updateSpecRow('cherry', null, '');
+        }
+
+        if (r.kaban !== null && r.validG > 0) {
+          updateSpecRow('kaban', r.kaban / r.validG, fmtDenCompact(r.validG, r.kaban));
+        } else {
+          updateSpecRow('kaban', null, '');
+        }
+
+        if (r.normDiffBig !== null && r.normDiffBig > 0 && r.loliBig !== null && r.loliBig <= r.normDiffBig) {
+          const p = r.loliBig / r.normDiffBig;
+          updateSpecRow('loli', p, `実${(p * 100).toFixed(1)}%`);
+        } else {
+          updateSpecRow('loli', null, '');
+        }
+
+        if (r.normMb !== null && r.normMb > 0 && r.superMb !== null && r.superMb <= r.normMb) {
+          const p = r.superMb / r.normMb;
+          updateSpecRow('superMb', p, `実${(p * 100).toFixed(1)}%`);
+        } else {
+          updateSpecRow('superMb', null, '');
+        }
+      }
+
+      // ============================================================
+      // Rendering
+      // ============================================================
+      function render(r) {
+        // Warnings
+        const warnEl = document.getElementById('inputWarn');
+        warnEl.textContent = r.inputWarn;
+        warnEl.classList.toggle('show', Boolean(r.inputWarn));
+
+        const promoWarnEl = document.getElementById('promoWarn');
+        promoWarnEl.textContent = r.promoWarn;
+        promoWarnEl.classList.toggle('show', Boolean(r.promoWarn));
+
+        // Top Result Summary
+        const hasSub = r.factors.length > 1 || r.usingMysloValid || r.usingMysloArt;
+        document.getElementById('modeBadge').textContent = hasSub ? 'メニュー＋マイスロ' : 'メニュー5項目';
+
+        const centerLabelEl = document.getElementById('donutCenterLabel');
+        const centerPctEl   = document.getElementById('donutCenterPct');
+        const highPillEl    = document.getElementById('highSumPct');
+        const lowPillEl     = document.getElementById('lowSumPct');
+
+        if (!r.hasData) {
+          centerLabelEl.textContent = '推測結果';
+          centerLabelEl.style.color = '#94a3b8';
+          centerPctEl.textContent   = '--.-%';
+          centerPctEl.style.color   = '#fff';
+
+          highPillEl.textContent = '--.-%';
+          lowPillEl.textContent  = '--.-%';
+          highPillEl.className   = 'pill-val pill-neutral';
+          lowPillEl.className    = 'pill-val pill-neutral';
+        } else {
+          const isHighDominant = r.highSum >= 50;
+
+          if (isHighDominant) {
+            centerLabelEl.textContent = '設4〜6';
+            centerLabelEl.style.color = '#34d399';
+            centerPctEl.textContent   = r.highSum.toFixed(1) + '%';
+            centerPctEl.style.color   = '#34d399';
+          } else {
+            centerLabelEl.textContent = '設1〜3';
+            centerLabelEl.style.color = '#fda4af';
+            centerPctEl.textContent   = r.lowSum.toFixed(1) + '%';
+            centerPctEl.style.color   = '#fb7185';
+          }
+
+          highPillEl.textContent = r.highSum.toFixed(1) + '%';
+          lowPillEl.textContent  = r.lowSum.toFixed(1) + '%';
+          highPillEl.className   = isHighDominant ? 'pill-val pill-high' : 'pill-val pill-neutral';
+          lowPillEl.className    = isHighDominant ? 'pill-val pill-neutral' : 'pill-val pill-danger';
+        }
+
+        const verdictEl = document.getElementById('verdictText');
+        verdictEl.textContent = r.verdict;
+        verdictEl.style.color = r.verdictColor;
+
+        // Donut Chart with high-contrast colors + crisp 2.4px dividers
+        const C = 2 * Math.PI * 46;
+        const segGroup = document.getElementById('donutSegments');
+        const divGroup = document.getElementById('donutDividers');
+        segGroup.innerHTML = '';
+        divGroup.innerHTML = '';
+
+        if (r.hasData) {
+          let offset = 0;
+          const boundaries = [];
+          r.probs.forEach((pct, i) => {
+            const len = (pct / 100) * C;
+            if (len <= 0.1) return;
+            boundaries.push(offset);
+            const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+            circle.setAttribute('cx', '60');
+            circle.setAttribute('cy', '60');
+            circle.setAttribute('r', '46');
+            circle.setAttribute('fill', 'none');
+            circle.setAttribute('stroke', SETTING_COLORS[i]);
+            circle.setAttribute('stroke-width', '18');
+            circle.setAttribute('stroke-dasharray', `${len.toFixed(2)} ${(C - len).toFixed(2)}`);
+            circle.setAttribute('stroke-dashoffset', (-offset).toFixed(2));
+            segGroup.appendChild(circle);
+            offset += len;
+          });
+
+          if (boundaries.length >= 2) {
+            boundaries.forEach(pos => {
+              const angle = (pos / C) * Math.PI * 2;
+              const x1 = 60 + 35 * Math.cos(angle);
+              const y1 = 60 + 35 * Math.sin(angle);
+              const x2 = 60 + 57 * Math.cos(angle);
+              const y2 = 60 + 57 * Math.sin(angle);
+              const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+              line.setAttribute('x1', x1.toFixed(2));
+              line.setAttribute('y1', y1.toFixed(2));
+              line.setAttribute('x2', x2.toFixed(2));
+              line.setAttribute('y2', y2.toFixed(2));
+              line.setAttribute('stroke', '#131c2e');
+              line.setAttribute('stroke-width', '2.4');
+              divGroup.appendChild(line);
+            });
+          }
+        }
+
+        // Interactive Setting 1-6 Chips (Tap to exclude)
+        const chipsEl = document.getElementById('settingChips');
+        chipsEl.innerHTML = r.probs.map((p, i) => {
+          const isEx = r.excluded[i];
+          const valText = isEx ? '除外' : (r.hasData ? p.toFixed(1) + '%' : '--');
+          return `
+            <button type="button" class="s-chip ${isEx ? 'excluded' : ''}" data-toggle-setting="${i}" aria-pressed="${isEx}">
+              <div class="s-chip-name"><span class="s-dot" style="background:${SETTING_COLORS[i]}"></span>設${i + 1}</div>
+              <div class="s-chip-pct">${valText}</div>
+            </button>
+          `;
+        }).join('');
+
+        const filterBar  = document.getElementById('chipFilterBar');
+        const filterHint = document.getElementById('chipFilterHint');
+        const resetBtn   = document.getElementById('btnResetExclude');
+        const hasEx      = r.excludedLabels.length > 0;
+        filterBar.classList.toggle('has-excluded', hasEx);
+        resetBtn.classList.toggle('show', hasEx);
+        filterHint.textContent = hasEx
+          ? `除外中: ${r.excludedLabels.join('・')}（残り設定で再配分）`
+          : '※設定チップをタップで除外（確定演出を反映）';
+
+        // Active Factor Tags
+        const fEl = document.getElementById('activeFactors');
+        const factorTags = r.factors.map(f => `<span class="factor-tag">✓ ${f}</span>`);
+        if (hasEx) {
+          factorTags.push(`<span class="factor-tag filter-tag">✕ 除外: ${r.excludedLabels.join('・')}</span>`);
+        }
+        fEl.innerHTML = factorTags.join('');
+
+        // Reverse-Calculated Probabilities Card
+        document.getElementById('outRealG').textContent  = r.hasData ? fmtInt(r.realG) + 'G' : '---';
+        document.getElementById('outValidG').textContent = r.validG > 0 ? fmtInt(r.validG) + 'G' : '---';
+        document.getElementById('outArtG').textContent   = r.validG > 0 ? (r.usingMysloArt ? '' : '約') + fmtInt(r.artG) + 'G' : '---';
+        document.getElementById('outArtRate').textContent = r.validG > 0 ? (r.rArt * 100).toFixed(1) + '%' : '---';
+
+        document.getElementById('lblSbb').textContent = `SBB (${r.sbb}回)`;
+        document.getElementById('lblBb').textContent  = `通常BB (${r.bb}回)`;
+        document.getElementById('lblMb').textContent  = `MB (${r.mb}回)`;
+        document.getElementById('lblTotalBonus').textContent = `ボーナス合算 (${r.totalBonus}回)`;
+
+        document.getElementById('probSbb').textContent = fmtDen(r.realG, r.sbb);
+        document.getElementById('probBb').textContent  = fmtDen(r.realG, r.bb);
+        document.getElementById('probMb').textContent  = fmtDen(r.realG, r.mb);
+        document.getElementById('probTotalBonus').textContent = fmtDen(r.realG, r.totalBonus);
+
+        // Inline MySlo Probabilities
+        document.querySelectorAll('[data-prob="cherry"]').forEach(el => {
+          el.textContent = (r.cherry !== null && r.validG > 0) ? `(${fmtDen(r.validG, r.cherry)})` : '';
+        });
+        document.querySelectorAll('[data-prob="kaban"]').forEach(el => {
+          el.textContent = (r.kaban !== null && r.validG > 0) ? `(${fmtDen(r.validG, r.kaban)})` : '';
+        });
+        document.querySelectorAll('[data-prob="loli"]').forEach(el => {
+          el.textContent = (r.normDiffBig && r.loliBig !== null && r.loliBig <= r.normDiffBig)
+            ? `(${((r.loliBig / r.normDiffBig) * 100).toFixed(1)}%)` : '';
+        });
+        document.querySelectorAll('[data-prob="superMb"]').forEach(el => {
+          el.textContent = (r.normMb && r.superMb !== null && r.superMb <= r.normMb)
+            ? `(${((r.superMb / r.normMb) * 100).toFixed(1)}%)` : '';
+        });
+
+        // Detail Tab Bars
+        const barsEl = document.getElementById('detailBars');
+        barsEl.innerHTML = r.probs.map((p, i) => {
+          const isEx = r.excluded[i];
+          return `
+            <div class="bar-row ${isEx ? 'excluded' : ''}">
+              <span style="font-weight:700; color:${isEx ? '#94a3b8' : SETTING_COLORS[i]}">設定${i + 1}</span>
+              <div class="bar-track">
+                <div class="bar-fill" style="width:${(!isEx && r.hasData) ? p.toFixed(1) : 0}%; background:${SETTING_COLORS[i]};"></div>
+              </div>
+              <span class="bar-val">${isEx ? '除外' : (r.hasData ? p.toFixed(1) + '%' : '--.-%')}</span>
+            </div>
+          `;
+        }).join('');
+
+        // Detail Tab Factor Decomposition & Sigma Color Coding
+        const decompEl = document.getElementById('decompList');
+        if (!r.hasData || !r.decomp.length) {
+          decompEl.innerHTML = '<div class="decomp-empty">データを入力すると各要素の寄与度とズレ（σ）を表示します。</div>';
+        } else {
+          decompEl.innerHTML = r.decomp.map(item => {
+            const absLlr = Math.abs(item.llr);
+            let badgeCls = 'llr-mid';
+            let badgeTxt = `中立 ${fmtSigned(item.llr, 2)}`;
+            if (absLlr >= 0.05) {
+              if (item.llr > 0) {
+                badgeCls = 'llr-high';
+                badgeTxt = `設4〜6寄り ${fmtSigned(item.llr, 2)}`;
+              } else {
+                badgeCls = 'llr-low';
+                badgeTxt = `設1〜3寄り ${fmtSigned(item.llr, 2)}`;
+              }
+            }
+            const halfPct = Math.min(50, (absLlr / 2.0) * 50);
+            const fillCls = item.llr >= 0 ? 'pos' : 'neg';
+            return `
+              <div class="decomp-item">
+                <div class="decomp-head">
+                  <div class="decomp-name">${item.label}<span class="decomp-obs">${item.obsText}</span></div>
+                  <span class="llr-badge ${badgeCls}">${badgeTxt}</span>
+                </div>
+                <div class="llr-track-wrap">
+                  <span class="llr-axis-lbl">設1〜3</span>
+                  <div class="llr-track">
+                    <div class="llr-center-line"></div>
+                    ${halfPct > 0.4 ? `<div class="llr-fill ${fillCls}" style="width:${halfPct.toFixed(1)}%;"></div>` : ''}
+                  </div>
+                  <span class="llr-axis-lbl right">設4〜6</span>
+                </div>
+                <div class="sigma-row">
+                  <span class="sigma-pill ${sigmaClass(item.z1)}">設1比: ${fmtSigned(item.z1, 2)}σ</span>
+                  <span class="sigma-pill ${sigmaClass(item.z6)}">設6比: ${fmtSigned(item.z6, 2)}σ</span>
+                </div>
+              </div>
+            `;
+          }).join('');
+        }
+
+        // Physics Model KV
+        document.getElementById('detBonusG').textContent = r.validG > 0 ? `${fmtInt(r.bonusG)}G` : '---';
+        document.getElementById('detValidG').textContent = r.validG > 0 ? `${fmtInt(r.validG)}G${r.usingMysloValid ? ' (実測)' : ''}` : '---';
+        document.getElementById('detTau').textContent    = r.hasData ? `${r.tau.toFixed(2)}G / 計${fmtInt(r.deadZoneG)}G` : '---';
+        document.getElementById('detRealG').textContent  = r.hasData ? `${fmtInt(r.realG)}G` : '---';
+        document.getElementById('detArt').textContent    = r.validG > 0 ? `${fmtInt(r.artG)}G (${(r.rArt * 100).toFixed(1)}%)` : '---';
+        document.getElementById('detFactors').textContent = r.factors.length ? r.factors.join(' / ') : '未入力';
+
+        // Official Spec Table Dynamic Highlights
+        renderSpecHighlights(r);
+      }
+
+      // ============================================================
+      // Setting Exclusion Controls
+      // ============================================================
+      function toggleSettingExclusion(idx) {
+        if (idx < 0 || idx > 5) return;
+        const next = normalizeExcluded(state.excluded);
+        const targetVal = !next[idx];
+        const remainingActive = next.filter((ex, i) => (i === idx ? !targetVal : !ex)).length;
+        if (remainingActive === 0) {
+          showToast('最低1つの設定は残す必要があります');
+          return;
+        }
+        next[idx] = targetVal;
+        state.excluded = next;
+        saveState();
+        compute();
+      }
+
+      document.getElementById('settingChips').addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-toggle-setting]');
+        if (!btn) return;
+        toggleSettingExclusion(Number(btn.dataset.toggleSetting));
+      });
+
+      document.getElementById('btnResetExclude').addEventListener('click', () => {
+        state.excluded = [false, false, false, false, false, false];
+        saveState();
+        compute();
+        showToast('設定除外を解除しました');
+      });
+
+      // ============================================================
+      // State Sync & Persistence
+      // ============================================================
+      function syncInputsFromState() {
+        document.querySelectorAll('[data-field]').forEach(el => {
+          const f = el.dataset.field;
+          if (el.value !== String(state[f] ?? '')) {
+            el.value = state[f] ?? '';
+          }
+        });
+      }
+
+      function saveState() {
+        try { localStorage.setItem(STORAGE_STATE_KEY, JSON.stringify(state)); } catch (_) {}
+      }
+
+      function loadState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_STATE_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            FIELDS.forEach(f => {
+              if (parsed[f] !== undefined) state[f] = parsed[f];
+            });
+            state.excluded = normalizeExcluded(parsed.excluded);
+          }
+        } catch (_) {}
+        syncInputsFromState();
+      }
+
+      document.querySelectorAll('[data-field]').forEach(input => {
+        input.addEventListener('input', (e) => {
+          const field = e.target.dataset.field;
+          state[field] = e.target.value;
+          document.querySelectorAll(`[data-field="${field}"]`).forEach(other => {
+            if (other !== e.target) other.value = e.target.value;
+          });
+          saveState();
+          compute();
+        });
+      });
+
+      // ============================================================
+      // Tabs & Navigation
+      // ============================================================
+      function switchTab(tab) {
+        document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+        const target = document.getElementById('view-' + tab);
+        if (target) target.classList.add('active');
+
+        document.querySelectorAll('.tab-btn').forEach(b => {
+          b.classList.toggle('active', b.dataset.tab === tab);
+        });
+        document.querySelectorAll('.nav-btn').forEach(b => {
+          b.classList.toggle('active', b.dataset.tab === tab);
+        });
+
+        const showResult = (tab === 'menu' || tab === 'myslo' || tab === 'detail');
+        document.getElementById('resultCard').style.display = showResult ? '' : 'none';
+
+        if (tab === 'history') renderHistory();
+        window.scrollTo({ top: 0, behavior: 'instant' });
+      }
+
+      document.querySelectorAll('[data-tab]').forEach(btn => {
+        btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+      });
+
+      // Accordion
+      document.getElementById('mysloAccordionBtn').addEventListener('click', () => {
+        document.getElementById('mysloAccordion').classList.toggle('open');
+      });
+
+      // Clear buttons
+      document.getElementById('btnClear').addEventListener('click', () => {
+        FIELDS.forEach(f => state[f] = '');
+        state.excluded = [false, false, false, false, false, false];
+        syncInputsFromState();
+        saveState();
+        compute();
+        showToast('入力と除外設定をクリアしました');
+      });
+
+      document.getElementById('btnClearMyslo').addEventListener('click', () => {
+        ['mysloValidG', 'mysloArtG', 'cherry', 'kaban', 'normDiffBig', 'loliBig', 'normMb', 'superMb']
+          .forEach(f => state[f] = '');
+        syncInputsFromState();
+        saveState();
+        compute();
+        showToast('マイスロ項目をクリアしました');
+      });
+
+      // ============================================================
+      // History Management
+      // ============================================================
+      function getHistory() {
+        try { return JSON.parse(localStorage.getItem(STORAGE_HIST_KEY) || '[]'); } catch (_) { return []; }
+      }
+      function setHistory(list) {
+        try { localStorage.setItem(STORAGE_HIST_KEY, JSON.stringify(list)); } catch (_) {}
+      }
+
+      document.getElementById('btnSave').addEventListener('click', () => {
+        if (!lastResult || !lastResult.hasData) {
+          showToast('保存するデータを入力してください');
+          return;
+        }
+        const now = new Date();
+        const ts = `${now.getFullYear()}/${String(now.getMonth()+1).padStart(2,'0')}/${String(now.getDate()).padStart(2,'0')} ${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`;
+        const list = getHistory();
+        list.unshift({
+          id: Date.now(),
+          ts,
+          state: { ...state, excluded: [...normalizeExcluded(state.excluded)] },
+          summary: {
+            totalG: lastResult.totalG,
+            sbb: lastResult.sbb,
+            bb: lastResult.bb,
+            mb: lastResult.mb,
+            highSum: Number(lastResult.highSum.toFixed(1)),
+            lowSum: Number(lastResult.lowSum.toFixed(1)),
+            artRate: Number((lastResult.rArt * 100).toFixed(1)),
+            totalDen: fmtDen(lastResult.realG, lastResult.totalBonus),
+            excludedLabels: [...lastResult.excludedLabels]
+          }
+        });
+        setHistory(list.slice(0, 30));
+        showToast('履歴に保存しました');
+      });
+
+      function renderHistory() {
+        const list = getHistory();
+        const wrap = document.getElementById('historyList');
+        if (!list.length) {
+          wrap.innerHTML = '<div class="hist-empty">保存された履歴はまだありません。<br>「履歴に保存」ボタンから現在のデータを記録できます。</div>';
+          return;
+        }
+        wrap.innerHTML = list.map(item => {
+          const isHigh = item.summary.highSum >= 50;
+          const badgeColor = isHigh ? '#34d399' : '#fda4af';
+          const badgeText = isHigh
+            ? `設4〜6: ${item.summary.highSum}%`
+            : `設1〜3: ${(item.summary.lowSum ?? (100 - item.summary.highSum).toFixed(1))}%`;
+          const exNote = (item.summary.excludedLabels && item.summary.excludedLabels.length)
+            ? ` / 除外:${item.summary.excludedLabels.join('・')}` : '';
+          return `
+            <div class="hist-item">
+              <div class="hist-top">
+                <span>${item.ts}</span>
+                <span style="color:${badgeColor}; font-weight:700;">${badgeText}</span>
+              </div>
+              <div class="hist-main">
+                総${fmtInt(item.summary.totalG)}G / SBB ${item.summary.sbb}・BB ${item.summary.bb}・MB ${item.summary.mb}（合算 ${item.summary.totalDen} / ART ${item.summary.artRate}%${exNote}）
+              </div>
+              <div class="hist-actions">
+                <button type="button" class="hist-btn" data-load-id="${item.id}">復元して表示</button>
+                <button type="button" class="hist-btn del" data-del-id="${item.id}">削除</button>
+              </div>
+            </div>
+          `;
+        }).join('');
+
+        wrap.querySelectorAll('[data-load-id]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const found = getHistory().find(x => String(x.id) === btn.dataset.loadId);
+            if (!found) return;
+            FIELDS.forEach(f => state[f] = found.state[f] ?? '');
+            state.excluded = normalizeExcluded(found.state.excluded);
+            syncInputsFromState();
+            saveState();
+            compute();
+            switchTab('menu');
+            showToast('履歴データを復元しました');
+          });
+        });
+
+        wrap.querySelectorAll('[data-del-id]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const next = getHistory().filter(x => String(x.id) !== btn.dataset.delId);
+            setHistory(next);
+            renderHistory();
+            showToast('履歴を削除しました');
+          });
+        });
+      }
+
+      document.getElementById('btnClearHistory').addEventListener('click', () => {
+        setHistory([]);
+        renderHistory();
+        showToast('履歴をすべて削除しました');
+      });
+
+      // ============================================================
+      // Service Worker & Init
+      // ============================================================
+      if ('serviceWorker' in navigator) {
+        window.addEventListener('load', () => {
+          navigator.serviceWorker.register('./sw.js').catch(() => {});
+        });
+      }
+
+      loadState();
+      compute();
+    })();
+  </script>
+</body>
+</html>
